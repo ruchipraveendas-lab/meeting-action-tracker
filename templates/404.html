@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Page Not Found — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="card empty-state">
+  <h1>404 — Not Found</h1>
+  <p>The meeting or confirmation link you opened does not exist or was deleted.</p>
+  <a href="{{ url_for('index') }}" class="btn btn-primary">Back to Meetings</a>
+</div>
+{% endblock %}

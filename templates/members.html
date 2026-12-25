@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Team — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Team Members</h1>
+    <p class="page-subtitle">Add teammates once so MeetTrack can match names automatically while extracting tasks.</p>
+  </div>
+</div>
+
+{% if request.args.get('error') %}
+  <div class="alert alert-error">{{ request.args.get('error') }}</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="card">
+    <h2 class="card-title">Directory</h2>
+    {% if members %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Role</th>
+              <th>Tasks</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for mb in members %}
+              <tr>
+                <td>
+                  <strong>{{ mb.name }}</strong>
+                  {% if mb.email %}<div class="hint">{{ mb.email }}</div>{% endif %}
+                </td>
+                <td>{{ mb.role or '—' }}</td>
+                <td>
+                  {{ mb.total_tasks }} total
+                  {% if mb.pending_tasks %}
+                    <span class="badge status-pending_confirmation">{{ mb.pending_tasks }} pending</span>
+                  {% endif %}
+                </td>
+                <td style="text-align:right;">
+                  <form method="POST" action="{{ url_for('delete_member', member_id=mb.id) }}" onsubmit="return confirm('Remove {{ mb.name }} from directory?');">
+                    <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding:28px 12px;">
+        <h3>No team members added yet</h3>
+        <p>Add names like Rahul, Priya, or Aman to improve owner matching.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Add Member</h2>
+    <form method="POST" action="{{ url_for('add_member') }}">
+      <div class="field">
+        <label for="member-name">Full Name or First Name</label>
+        <input type="text" id="member-name" name="name" required placeholder="e.g. Rahul">
+      </div>
+      <div class="field" style="margin-top:12px;">
+        <label for="member-email">Email (optional)</label>
+        <input type="email" id="member-email" name="email" placeholder="rahul@company.com">
+      </div>
+      <div class="field" style="margin-top:12px;">
+        <label for="member-role">Role (optional)</label>
+        <input type="text" id="member-role" name="role" placeholder="e.g. Backend Developer">
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:16px; width:100%;" id="btn-add-member">Add Member</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirm Action Item — MeetTrack</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f5c52'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial,sans-serif' font-weight='bold' font-size='16' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="confirm-banner">
+    <div class="confirm-banner-inner">
+      <div class="brand">
+        <span class="brand-mark">M</span>
+        <span>MeetTrack</span>
+      </div>
+      <span class="badge status-{{ item.status }}">{{ item.status.replace('_', ' ')|title }}</span>
+    </div>
+  </div>
+
+  <main class="container-narrow">
+    {% if submitted == 'confirmed' %}
+      <div class="alert alert-success">Thank you. You confirmed ownership of this action item.</div>
+    {% elif submitted == 'change_requested' %}
+      <div class="alert alert-warn">Your change request has been sent back to the meeting host.</div>
+    {% elif submitted == 'declined' %}
+      <div class="alert alert-error">You declined this action item. The host has been notified in the tracker.</div>
+    {% endif %}
+
+    <div class="card">
+      <div class="hint" style="margin-bottom:6px;">
+        Action item from <strong>{{ item.meeting_title }}</strong> ({{ item.meeting_date }})
+        {% if item.organizer %} · Host: {{ item.organizer }}{% endif %}
+      </div>
+      <h1 style="margin:0 0 12px; font-size:24px; letter-spacing:-0.02em;">{{ item.title }}</h1>
+
+      <div class="action-meta" style="margin-bottom:14px;">
+        <span><strong>Assigned Owner:</strong> {{ item.owner_name }}</span>
+        <span><strong>Due Date:</strong> {{ item.due_date or 'No deadline set' }}</span>
+        <span class="badge priority-{{ item.priority }}">{{ item.priority|title }} Priority</span>
+      </div>
+
+      {% if item.source_quote %}
+        <div class="quote-box">
+          <strong>From transcript:</strong> "{{ item.source_quote }}"
+        </div>
+      {% endif %}
+
+      {% if item.audio_filename %}
+        <div style="margin-top:16px;">
+          <label style="display:block; margin-bottom:6px;">Listen to meeting recording</label>
+          <audio controls src="{{ url_for('uploaded_audio', filename=item.audio_filename) }}"></audio>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Your Confirmation</h2>
+      <p class="hint" style="margin-top:0;">Please confirm if you own this task and can meet the due date, or let the host know if anything needs updating.</p>
+
+      <form method="POST" action="{{ url_for('confirm_action', token=item.confirm_token) }}">
+        <div class="field">
+          <label for="owner_response">Note / Reason (optional for confirm, helpful for changes)</label>
+          <textarea id="owner_response" name="owner_response" style="min-height:95px;" placeholder="e.g. Got it, will finish before 5 PM. Or: I need two more days because the API is still pending.">{{ item.owner_response }}</textarea>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label for="proposed_due_date">Proposed New Due Date (only if requesting a change)</label>
+          <input type="date" id="proposed_due_date" name="proposed_due_date" value="{{ item.proposed_due_date }}">
+        </div>
+
+        <div class="decision-buttons">
+          <button type="submit" name="decision" value="confirm" class="btn btn-primary" id="btn-owner-confirm">Confirm Ownership</button>
+          <button type="submit" name="decision" value="request_change" class="btn" id="btn-owner-change">Request Change</button>
+          <button type="submit" name="decision" value="decline" class="btn btn-danger" id="btn-owner-decline">Decline Task</button>
+        </div>
+      </form>
+    </div>
+
+    {% if logs %}
+      <div class="card">
+        <h2 class="card-title">History</h2>
+        <div class="log-list">
+          {% for log in logs %}
+            <div class="log-item">
+              <div><strong>{{ log.actor }}</strong> — {{ log.message }}</div>
+              <div class="log-time">{{ log.created_at }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </main>
+</body>
+</html>

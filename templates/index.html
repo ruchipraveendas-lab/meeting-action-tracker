@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Meetings — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Meetings</h1>
+    <p class="page-subtitle">Record meetings, extract action items, and track owner confirmations in one place.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('export_actions_csv') }}" class="btn">Export CSV</a>
+    <a href="{{ url_for('record_page') }}" class="btn btn-primary" id="btn-new-meeting">+ Record Meeting</a>
+  </div>
+</div>
+
+<div class="stats-row">
+  <div class="stat-box">
+    <div class="stat-label">Total Meetings</div>
+    <div class="stat-value">{{ meeting_count }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Waiting Confirmation</div>
+    <div class="stat-value amber">{{ stats.pending_confirmation }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Confirmed Actions</div>
+    <div class="stat-value accent">{{ stats.confirmed }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Changes Requested</div>
+    <div class="stat-value orange">{{ stats.change_requested }}</div>
+  </div>
+</div>
+
+{% if meetings %}
+  <div class="meeting-list">
+    {% for m in meetings %}
+      <a href="{{ url_for('meeting_detail', meeting_id=m.id) }}" class="meeting-row">
+        <div>
+          <h3>{{ m.title }}</h3>
+          <div class="meeting-meta">
+            <span>{{ m.meeting_date }}</span>
+            {% if m.organizer %}<span>Host: {{ m.organizer }}</span>{% endif %}
+            {% if m.participants %}<span>{{ m.participants }}</span>{% endif %}
+            {% if m.audio_filename %}<span>Audio saved</span>{% endif %}
+          </div>
+        </div>
+        <div class="meeting-badges">
+          <span class="badge priority-medium">{{ m.total_actions }} tasks</span>
+          {% if m.pending_count %}
+            <span class="badge status-pending_confirmation">{{ m.pending_count }} pending</span>
+          {% endif %}
+          {% if m.confirmed_count %}
+            <span class="badge status-confirmed">{{ m.confirmed_count }} confirmed</span>
+          {% endif %}
+          {% if m.change_count %}
+            <span class="badge status-change_requested">{{ m.change_count }} change req</span>
+          {% endif %}
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card empty-state">
+    <h3>No meetings recorded yet</h3>
+    <p>Start by recording a live meeting, uploading an audio file, or pasting a meeting transcript.</p>
+    <a href="{{ url_for('record_page') }}" class="btn btn-primary">Record your first meeting</a>
+  </div>
+{% endif %}
+{% endblock %}

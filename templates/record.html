@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Record Meeting — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Record Meeting</h1>
+    <p class="page-subtitle">Capture audio with live transcript, upload a recording, or paste notes directly.</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" class="btn" id="btn-load-sample">Load Example Transcript</button>
+  </div>
+</div>
+
+<form id="meeting-form" class="card" enctype="multipart/form-data">
+  <div class="form-grid">
+    <div class="field">
+      <label for="title">Meeting Title</label>
+      <input type="text" id="title" name="title" placeholder="e.g. Weekly Sprint Sync" required>
+    </div>
+    <div class="field">
+      <label for="meeting_date">Meeting Date</label>
+      <input type="date" id="meeting_date" name="meeting_date" value="{{ today }}" required>
+    </div>
+    <div class="field">
+      <label for="organizer">Organizer / Host</label>
+      <input type="text" id="organizer" name="organizer" placeholder="e.g. Ananya">
+    </div>
+    <div class="field">
+      <label for="participants">Participants (comma-separated)</label>
+      <input type="text" id="participants" name="participants" placeholder="e.g. Rahul, Priya, Aman">
+      {% if members %}
+        <div class="chip-row">
+          {% for mb in members %}
+            <button type="button" class="chip" data-add-participant="{{ mb.name }}">+ {{ mb.name }}</button>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="field full">
+      <label>Live Audio Recorder</label>
+      <div class="recorder-box">
+        <div class="recorder-top">
+          <div class="recorder-status">
+            <span id="rec-dot" class="rec-dot"></span>
+            <span id="rec-label">Ready to record</span>
+            <span id="rec-timer" class="timer mono">00:00</span>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-start-rec">Start Recording</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-stop-rec" disabled>Stop</button>
+            <button type="button" class="btn btn-sm" id="btn-clear-rec" disabled>Clear</button>
+          </div>
+        </div>
+        <audio id="rec-preview" controls style="display:none;"></audio>
+        <div class="hint" id="speech-hint">
+          Live speech-to-text works best in Google Chrome or Edge. You can also upload an audio file or type/paste the transcript below.
+        </div>
+      </div>
+    </div>
+
+    <div class="field full">
+      <label for="audio_upload">Or Upload Audio File (optional)</label>
+      <input type="file" id="audio_upload" name="audio" accept=".webm,.wav,.mp3,.m4a,.ogg,.mp4">
+      <div class="hint">Supported: webm, wav, mp3, m4a, ogg (max 50 MB).</div>
+    </div>
+
+    <div class="field full">
+      <label for="transcript">Meeting Transcript</label>
+      <textarea id="transcript" name="transcript" placeholder="Example: Rahul will update the login API by Friday. Priya needs to prepare the test plan by tomorrow. Action: Aman to deploy staging build today."></textarea>
+      <div class="hint">Tip: Include owner names and deadlines (e.g. "by Friday", "tomorrow", "today", "Dec 30") for automatic extraction.</div>
+    </div>
+
+    <div class="field full">
+      <label for="notes">Summary Notes (optional)</label>
+      <textarea id="notes" name="notes" style="min-height:80px;" placeholder="Key decisions or context for attendees..."></textarea>
+    </div>
+
+    <div class="field full">
+      <label class="checkbox-row">
+        <input type="checkbox" id="auto_extract" checked>
+        Automatically extract action items from the transcript after saving
+      </label>
+    </div>
+  </div>
+
+  <div id="form-error" class="alert alert-error" style="display:none; margin-top:14px;"></div>
+
+  <div class="modal-actions" style="justify-content:space-between; margin-top:22px;">
+    <a href="{{ url_for('index') }}" class="btn">Cancel</a>
+    <button type="submit" class="btn btn-primary" id="btn-save-meeting">Save Meeting &amp; Extract Actions</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='recorder.js') }}"></script>
+{% endblock %}

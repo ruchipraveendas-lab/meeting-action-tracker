@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Action Tracker — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Action Tracker</h1>
+    <p class="page-subtitle">Filter all action items across meetings by confirmation status or owner.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('export_actions_csv') }}" class="btn">Export All CSV</a>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <a href="{{ url_for('all_actions_page', owner=owner_filter) }}" class="filter-pill {{ 'active' if not status_filter else '' }}">All ({{ stats.total }})</a>
+  <a href="{{ url_for('all_actions_page', status='pending_confirmation', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'pending_confirmation' else '' }}">Pending ({{ stats.pending_confirmation }})</a>
+  <a href="{{ url_for('all_actions_page', status='confirmed', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'confirmed' else '' }}">Confirmed ({{ stats.confirmed }})</a>
+  <a href="{{ url_for('all_actions_page', status='change_requested', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'change_requested' else '' }}">Change Requested ({{ stats.change_requested }})</a>
+  <a href="{{ url_for('all_actions_page', status='declined', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'declined' else '' }}">Declined ({{ stats.declined }})</a>
+  <a href="{{ url_for('all_actions_page', status='completed', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'completed' else '' }}">Completed ({{ stats.completed }})</a>
+
+  {% if owners %}
+    <form method="GET" action="{{ url_for('all_actions_page') }}" style="margin-left:auto; display:flex; gap:8px;">
+      {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+      <select name="owner" onchange="this.form.submit()" style="width:auto; padding:6px 10px;">
+        <option value="">All owners</option>
+        {% for owner in owners %}
+          <option value="{{ owner }}" {{ 'selected' if owner_filter == owner else '' }}>{{ owner }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  {% if items %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Action Item</th>
+            <th>Meeting</th>
+            <th>Owner</th>
+            <th>Due</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+            {% set confirm_url = base_url + url_for('confirm_action', token=item.confirm_token) %}
+            <tr>
+              <td>
+                <strong>{{ item.title }}</strong>
+                {% if item.owner_response %}
+                  <div class="hint" style="margin-top:4px;">Owner note: {{ item.owner_response }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{{ url_for('meeting_detail', meeting_id=item.meeting_id) }}" class="link-inline">{{ item.meeting_title }}</a>
+                <div class="hint">{{ item.meeting_date }}</div>
+              </td>
+              <td>{{ item.owner_name }}</td>
+              <td class="mono" style="font-size:13px; white-space:nowrap;">{{ item.due_date or '—' }}</td>
+              <td><span class="badge status-{{ item.status }}">{{ item.status.replace('_', ' ')|title }}</span></td>
+              <td style="white-space:nowrap;">
+                <div style="display:flex; gap:6px; flex-wrap:nowrap;">
+                  <button type="button" class="btn btn-sm" data-copy="{{ confirm_url }}" data-label="Link copied">Copy Link</button>
+                  <a href="{{ url_for('confirm_action', token=item.confirm_token) }}" target="_blank" class="btn btn-sm">Confirm View</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No matching action items</h3>
+      <p>Try clearing filters or record a new meeting to extract tasks.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
