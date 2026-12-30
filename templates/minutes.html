@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minutes — {{ meeting.title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body style="background:#ffffff;">
+  <main class="container" style="max-width:860px;">
+    <div class="page-header no-print">
+      <a href="{{ url_for('meeting_detail', meeting_id=meeting.id) }}" class="btn btn-sm">&larr; Back to meeting</a>
+      <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+    </div>
+
+    <div style="border-bottom:2px solid var(--text); padding-bottom:14px; margin-bottom:22px;">
+      <div class="hint" style="text-transform:uppercase; letter-spacing:0.06em; font-weight:600;">Meeting Minutes</div>
+      <h1 style="margin:6px 0 8px; font-size:28px;">{{ meeting.title }}</h1>
+      <div class="meeting-meta">
+        <span><strong>Date:</strong> {{ meeting.meeting_date }}</span>
+        {% if meeting.organizer %}<span><strong>Host:</strong> {{ meeting.organizer }}</span>{% endif %}
+        {% if meeting.participants %}<span><strong>Participants:</strong> {{ meeting.participants }}</span>{% endif %}
+      </div>
+    </div>
+
+    <section style="margin-bottom:22px;">
+      <h2 class="card-title">Summary</h2>
+      <p style="margin:0; font-size:14.5px;">{{ meeting.summary or 'No summary recorded.' }}</p>
+    </section>
+
+    <section style="margin-bottom:22px;">
+      <h2 class="card-title">Decisions</h2>
+      {% if decisions %}
+        <ul style="margin:0; padding-left:20px; font-size:14.5px;">
+          {% for d in decisions %}
+            <li style="margin-bottom:6px;">
+              {% if d.source_timestamp %}<span class="mono" style="color:var(--text-muted);">[{{ d.source_timestamp }}]</span> {% endif %}
+              {{ d.decision_text }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="hint">No decisions recorded.</p>
+      {% endif %}
+    </section>
+
+    <section style="margin-bottom:22px;">
+      <h2 class="card-title">Action Items</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Owner</th>
+            <th>Due Date</th>
+            <th>Status</th>
+            <th>Quote</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+            <tr>
+              <td><strong>{{ item.title }}</strong></td>
+              <td>{{ item.owner_name }}{% if item.ambiguous_owner %} (verify){% endif %}</td>
+              <td class="mono" style="white-space:nowrap;">{{ item.due_date or '—' }}</td>
+              <td>{{ item.status.replace('_', ' ')|title }}</td>
+              <td style="font-size:12.5px; color:var(--text-muted);">
+                {% if item.source_timestamp %}[{{ item.source_timestamp }}] {% endif %}{{ item.source_quote }}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="hint">No action items recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    {% if meeting.notes %}
+      <section>
+        <h2 class="card-title">Additional Notes</h2>
+        <p style="margin:0; font-size:14px;">{{ meeting.notes }}</p>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>

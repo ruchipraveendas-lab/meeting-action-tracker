@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Record Meeting — MeetTrack{% endblock %}
+{% block title %}Record or Upload Meeting — MeetTrack{% endblock %}
 
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>Record Meeting</h1>
-    <p class="page-subtitle">Capture audio with live transcript, upload a recording, or paste notes directly.</p>
+    <h1>Record or Upload Meeting</h1>
+    <p class="page-subtitle">Record live audio, upload an audio file for local Whisper transcription, or upload a transcript (.txt, .srt, .vtt).</p>
   </div>
   <div class="header-actions">
     <button type="button" class="btn" id="btn-load-sample">Load Example Transcript</button>
@@ -16,7 +16,7 @@
   <div class="form-grid">
     <div class="field">
       <label for="title">Meeting Title</label>
-      <input type="text" id="title" name="title" placeholder="e.g. Weekly Sprint Sync" required>
+      <input type="text" id="title" name="title" placeholder="e.g. Weekly Client Review" required>
     </div>
     <div class="field">
       <label for="meeting_date">Meeting Date</label>
@@ -24,11 +24,19 @@
     </div>
     <div class="field">
       <label for="organizer">Organizer / Host</label>
-      <input type="text" id="organizer" name="organizer" placeholder="e.g. Ananya">
+      <input type="text" id="organizer" name="organizer" value="{{ session.get('user_name', '') }}" placeholder="e.g. Ananya Gupta">
     </div>
     <div class="field">
+      <label for="language">Language</label>
+      <select id="language" name="language">
+        <option value="auto">Auto-detect (English / Hinglish)</option>
+        <option value="en">English</option>
+        <option value="hi">Hindi / Hinglish</option>
+      </select>
+    </div>
+    <div class="field full">
       <label for="participants">Participants (comma-separated)</label>
-      <input type="text" id="participants" name="participants" placeholder="e.g. Rahul, Priya, Aman">
+      <input type="text" id="participants" name="participants" placeholder="e.g. Rahul Sharma, Priya Nair, Aman Verma">
       {% if members %}
         <div class="chip-row">
           {% for mb in members %}
@@ -39,7 +47,7 @@
     </div>
 
     <div class="field full">
-      <label>Live Audio Recorder</label>
+      <label>Live Browser Recorder</label>
       <div class="recorder-box">
         <div class="recorder-top">
           <div class="recorder-status">
@@ -55,32 +63,42 @@
         </div>
         <audio id="rec-preview" controls style="display:none;"></audio>
         <div class="hint" id="speech-hint">
-          Live speech-to-text works best in Google Chrome or Edge. You can also upload an audio file or type/paste the transcript below.
+          Live speech-to-text works best in Chrome/Edge. Audio uploaded without a transcript is transcribed with local Whisper ({{ whisper_model }}) when installed.
         </div>
       </div>
     </div>
 
-    <div class="field full">
-      <label for="audio_upload">Or Upload Audio File (optional)</label>
-      <input type="file" id="audio_upload" name="audio" accept=".webm,.wav,.mp3,.m4a,.ogg,.mp4">
-      <div class="hint">Supported: webm, wav, mp3, m4a, ogg (max 50 MB).</div>
+    <div class="field">
+      <label for="audio_upload">Upload Audio File (optional)</label>
+      <input type="file" id="audio_upload" name="audio" accept=".webm,.wav,.mp3,.m4a,.ogg,.mp4,.flac">
+      <div class="hint">Max 50 MB / 60 min. Supports webm, wav, mp3, m4a, ogg, mp4, flac.</div>
+    </div>
+
+    <div class="field">
+      <label for="transcript_upload">Upload Transcript File (optional)</label>
+      <input type="file" id="transcript_upload" name="transcript_file" accept=".txt,.md,.srt,.vtt">
+      <div class="hint">Supports plain text, Markdown, SRT, and VTT with timestamps.</div>
     </div>
 
     <div class="field full">
-      <label for="transcript">Meeting Transcript</label>
-      <textarea id="transcript" name="transcript" placeholder="Example: Rahul will update the login API by Friday. Priya needs to prepare the test plan by tomorrow. Action: Aman to deploy staging build today."></textarea>
-      <div class="hint">Tip: Include owner names and deadlines (e.g. "by Friday", "tomorrow", "today", "Dec 30") for automatic extraction.</div>
+      <label for="transcript">Or Paste / Edit Transcript</label>
+      <textarea id="transcript" name="transcript" placeholder="[00:15] Ananya: We decided to launch v2 on Friday.&#10;[01:02] Rahul Sharma ko login bug fix karna hai by 2026-12-28.&#10;[01:40] Priya will share the QA report tomorrow."></textarea>
+      <div class="hint">Include timestamps like <code>[01:20]</code>, speaker names, and English or Hinglish deadlines (<code>today</code>, <code>aaj</code>, <code>tomorrow</code>, <code>kal</code>, <code>by Friday</code>, <code>shukrawar</code>, <code>YYYY-MM-DD</code>).</div>
     </div>
 
     <div class="field full">
-      <label for="notes">Summary Notes (optional)</label>
-      <textarea id="notes" name="notes" style="min-height:80px;" placeholder="Key decisions or context for attendees..."></textarea>
+      <label for="notes">Additional Notes (optional)</label>
+      <textarea id="notes" name="notes" style="min-height:70px;" placeholder="Extra context for attendees..."></textarea>
     </div>
 
-    <div class="field full">
+    <div class="field full" style="gap:10px;">
       <label class="checkbox-row">
         <input type="checkbox" id="auto_extract" checked>
-        Automatically extract action items from the transcript after saving
+        Extract summary, decisions, action items, owners, and due dates automatically
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="send_emails" checked>
+        Send owner confirmation links via SMTP / Mailpit (unambiguous owners with email)
       </label>
     </div>
   </div>
@@ -89,7 +107,7 @@
 
   <div class="modal-actions" style="justify-content:space-between; margin-top:22px;">
     <a href="{{ url_for('index') }}" class="btn">Cancel</a>
-    <button type="submit" class="btn btn-primary" id="btn-save-meeting">Save Meeting &amp; Extract Actions</button>
+    <button type="submit" class="btn btn-primary" id="btn-save-meeting">Process Meeting &amp; Extract Actions</button>
   </div>
 </form>
 {% endblock %}

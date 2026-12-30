@@ -1,0 +1,9 @@
+[00:05] Ananya: Good morning everyone, let's review the client website redesign feedback from yesterday.
+[00:42] Sneha: The client liked the new homepage direction, especially the cleaner navigation bar.
+[01:15] Ananya: We decided to keep the two-column pricing layout and drop the video banner on mobile.
+[01:58] Sneha will update the hero section mockups by 2026-12-22.
+[02:34] Rahul Patel needs to fix the responsive header bug on iPhone Safari by 2026-12-28.
+[03:12] Priya: Also, the client asked for faster page loads before the demo.
+[03:45] Priya will run the Lighthouse performance audit by 2026-12-29.
+[04:20] Ananya: Agreed to schedule the final client walkthrough for early January.
+[04:55] Aman will configure the staging CDN cache headers by 2026-12-30.

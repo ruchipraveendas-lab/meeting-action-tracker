@@ -1,0 +1,8 @@
+[00:04] Vikram: Welcome to the Q1 internal security audit review.
+[00:39] Vikram: We found two endpoints missing strict input validation and one stale API key.
+[01:12] We agreed to rotate all staging secrets every 90 days starting next month.
+[01:55] Vikram will revoke the unused staging API key by 2026-12-23.
+[02:32] Rahul will add strict request validation on the export endpoint by 2026-12-29.
+[03:18] Aman needs to enable access log retention for 180 days by 2026-12-31.
+[03:54] Decided to keep owner confirmation links token-based with audit logging enabled.
+[04:28] Priya will verify role-based access rules across settings pages by 2026-12-28.

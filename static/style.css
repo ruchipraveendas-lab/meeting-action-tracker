@@ -181,6 +181,16 @@ code,
   margin-bottom: 24px;
 }
 
+.search-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.search-bar input {
+  flex: 1;
+}
+
 .stat-box {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -436,6 +446,7 @@ label {
 
 input[type="text"],
 input[type="email"],
+input[type="password"],
 input[type="date"],
 input[type="file"],
 select,

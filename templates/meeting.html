@@ -9,19 +9,25 @@
     <div class="meeting-meta" style="margin-top:6px;">
       <span>{{ meeting.meeting_date }}</span>
       {% if meeting.organizer %}<span>Host: {{ meeting.organizer }}</span>{% endif %}
-      {% if meeting.participants %}<span>Participants: {{ meeting.participants }}</span>{% endif %}
+      <span>Lang: {{ meeting.language|upper }}</span>
+      <span>Engine: {{ meeting.extraction_engine }}</span>
       {% if meeting.duration_seconds %}<span>Duration: {{ (meeting.duration_seconds // 60) }}m {{ (meeting.duration_seconds % 60) }}s</span>{% endif %}
     </div>
   </div>
   <div class="header-actions">
+    <button type="button" class="btn btn-sm" id="btn-send-confirmations" data-meeting-id="{{ meeting.id }}">Email Owners</button>
+    <a href="{{ url_for('meeting_minutes', meeting_id=meeting.id) }}" target="_blank" class="btn btn-sm">Printable Minutes</a>
     <a href="{{ url_for('export_actions_csv', meeting_id=meeting.id) }}" class="btn btn-sm">Export CSV</a>
-    <button type="button" class="btn btn-sm" onclick="window.print()">Print Summary</button>
     <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-action">+ Add Action</button>
-    <form method="POST" action="{{ url_for('delete_meeting', meeting_id=meeting.id) }}" onsubmit="return confirm('Delete this meeting and all its action items?');" class="no-print">
+    <form method="POST" action="{{ url_for('delete_meeting', meeting_id=meeting.id) }}" onsubmit="return confirm('Delete this meeting and all related data?');" class="no-print">
       <button type="submit" class="btn btn-danger btn-sm">Delete</button>
     </form>
   </div>
 </div>
+
+{% if meeting.processing_status == 'failed' and meeting.processing_error %}
+  <div class="alert alert-error"><strong>Processing issue:</strong> {{ meeting.processing_error }}</div>
+{% endif %}
 
 <div class="stats-row">
   <div class="stat-box">
@@ -37,9 +43,26 @@
     <div class="stat-value accent">{{ stats.confirmed }}</div>
   </div>
   <div class="stat-box">
-    <div class="stat-label">Change / Declined</div>
-    <div class="stat-value orange">{{ stats.change_requested + stats.declined }}</div>
+    <div class="stat-label">Overdue</div>
+    <div class="stat-value orange">{{ stats.overdue }}</div>
   </div>
+</div>
+
+<div class="card" style="margin-bottom:18px;">
+  <h2 class="card-title">Summary &amp; Key Decisions</h2>
+  <p style="margin:0 0 12px; font-size:14.5px;">{{ meeting.summary or 'No summary extracted yet. Add a transcript and click Extract New Actions.' }}</p>
+  {% if decisions %}
+    <ul style="margin:0; padding-left:18px; font-size:14px;">
+      {% for dec in decisions %}
+        <li style="margin-bottom:5px;">
+          {% if dec.source_timestamp %}<span class="badge priority-low mono">[{{ dec.source_timestamp }}]</span> {% endif %}
+          {{ dec.decision_text }}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="hint">No explicit decisions detected.</div>
+  {% endif %}
 </div>
 
 <div class="two-col">
@@ -49,21 +72,34 @@
       {% if items %}
         {% for item in items %}
           {% set confirm_url = base_url + url_for('confirm_action', token=item.confirm_token) %}
+          {% set is_overdue = item.due_date and item.due_date < today and item.status in ('pending_confirmation', 'confirmed', 'change_requested') %}
           <div class="action-card" id="action-{{ item.id }}">
             <div class="action-head">
               <p class="action-title">{{ item.title }}</p>
-              <span class="badge status-{{ item.status }}">{{ item.status.replace('_', ' ')|title }}</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if is_overdue %}<span class="badge status-declined">Overdue</span>{% endif %}
+                {% if item.ambiguous_owner %}<span class="badge status-change_requested">Ambiguous Owner</span>{% endif %}
+                <span class="badge status-{{ item.status }}">{{ item.status.replace('_', ' ')|title }}</span>
+              </div>
             </div>
 
             <div class="action-meta">
               <span><strong>Owner:</strong> {{ item.owner_name }}</span>
               <span><strong>Due:</strong> {{ item.due_date or 'No deadline' }}</span>
               <span class="badge priority-{{ item.priority }}">{{ item.priority|title }}</span>
+              {% if item.reminder_count %}<span>Reminded {{ item.reminder_count }}x</span>{% endif %}
               {% if item.confirmed_at %}<span>Confirmed {{ item.confirmed_at[:10] }}</span>{% endif %}
             </div>
 
+            {% if item.ambiguous_owner and item.ambiguous_reason %}
+              <div class="response-box"><strong>Owner check needed:</strong> {{ item.ambiguous_reason }}. Click Edit to assign the exact person before sending confirmation.</div>
+            {% endif %}
+
             {% if item.source_quote %}
-              <div class="quote-box">"{{ item.source_quote }}"</div>
+              <div class="quote-box">
+                {% if item.source_timestamp %}<span class="mono" style="font-weight:600;">[{{ item.source_timestamp }}]</span> {% endif %}
+                "{{ item.source_quote }}"
+              </div>
             {% endif %}
 
             {% if item.owner_response or item.proposed_due_date %}
@@ -77,14 +113,12 @@
             {% endif %}
 
             <div class="action-controls">
-              <button type="button" class="btn btn-sm" data-copy="{{ confirm_url }}" data-label="Confirmation link copied">Copy Confirm Link</button>
-              <button type="button" class="btn btn-sm" data-copy="Hi {{ item.owner_name }}, please confirm this action item from '{{ meeting.title }}': {{ item.title }} (Due: {{ item.due_date or 'TBD' }}). Confirm here: {{ confirm_url }}" data-label="Message copied">Copy Message</button>
+              <button type="button" class="btn btn-sm" data-copy="{{ confirm_url }}" data-label="Confirmation link copied">Copy Link</button>
               <a href="{{ url_for('confirm_action', token=item.confirm_token) }}" target="_blank" class="btn btn-sm">Open Confirm Page</a>
               <button type="button" class="btn btn-sm"
                 data-edit-action="{{ item.id }}"
                 data-title="{{ item.title }}"
                 data-owner="{{ item.owner_name }}"
-                data-email="{{ item.owner_email }}"
                 data-due="{{ item.proposed_due_date or item.due_date }}"
                 data-priority="{{ item.priority }}"
                 data-status="{{ item.status }}">Edit</button>
@@ -98,13 +132,13 @@
       {% else %}
         <div class="empty-state" style="padding:26px 12px;">
           <h3>No action items yet</h3>
-          <p>Paste a transcript on the right and click Extract Actions, or add a task manually.</p>
+          <p>Paste a transcript on the right and click Extract New Actions, or add a task manually.</p>
         </div>
       {% endif %}
     </div>
 
     <div class="card">
-      <h2 class="card-title">Activity History</h2>
+      <h2 class="card-title">Item Change &amp; Confirmation History</h2>
       {% if logs %}
         <div class="log-list">
           {% for log in logs %}
@@ -129,19 +163,58 @@
     {% endif %}
 
     <div class="card">
+      <h2 class="card-title">Processing Step Logs</h2>
+      {% if steps %}
+        <div class="log-list">
+          {% for step in steps %}
+            <div class="log-item">
+              <div style="display:flex; justify-content:space-between; gap:8px;">
+                <strong>{{ step.step_name }}</strong>
+                <span class="badge {{ 'status-confirmed' if step.status == 'completed' else ('status-declined' if step.status == 'failed' else 'status-pending_confirmation') }}">{{ step.status }}</span>
+              </div>
+              <div class="hint">{{ step.detail }}</div>
+              <div class="log-time">{{ step.created_at }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="hint">No step logs recorded.</div>
+      {% endif %}
+    </div>
+
+    <div class="card">
       <h2 class="card-title">Transcript &amp; Notes</h2>
       <div class="field">
         <label for="detail-transcript">Transcript</label>
-        <textarea id="detail-transcript" style="min-height:200px;">{{ meeting.transcript }}</textarea>
+        <textarea id="detail-transcript" style="min-height:190px;">{{ meeting.transcript }}</textarea>
       </div>
       <div class="field" style="margin-top:12px;">
         <label for="detail-notes">Notes</label>
-        <textarea id="detail-notes" style="min-height:80px;">{{ meeting.notes }}</textarea>
+        <textarea id="detail-notes" style="min-height:70px;">{{ meeting.notes }}</textarea>
       </div>
       <div class="action-controls no-print" style="margin-top:12px;">
         <button type="button" class="btn btn-sm" id="btn-save-transcript" data-meeting-id="{{ meeting.id }}">Save Notes</button>
         <button type="button" class="btn btn-primary btn-sm" id="btn-extract-actions" data-meeting-id="{{ meeting.id }}">Extract New Actions</button>
       </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h2 class="card-title" style="margin:0;">Email Delivery Log</h2>
+        <a href="{{ smtp.mailpit_url }}" target="_blank" class="link-inline" style="font-size:12.5px;">Open Mailpit &rarr;</a>
+      </div>
+      {% if email_logs %}
+        <div class="log-list">
+          {% for el in email_logs %}
+            <div class="log-item">
+              <div><strong>{{ el.email_type|title }}</strong> → {{ el.recipient }} <span class="badge {{ 'status-confirmed' if el.status == 'sent' else 'status-pending_confirmation' }}">{{ el.status }}</span></div>
+              <div class="hint">{{ el.detail }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="hint">No emails logged for this meeting yet.</div>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -158,7 +231,7 @@
       <div class="form-grid" style="margin-top:12px;">
         <div class="field">
           <label for="m-owner">Owner Name</label>
-          <input type="text" id="m-owner" list="member-list" placeholder="e.g. Rahul">
+          <input type="text" id="m-owner" list="member-list" placeholder="e.g. Rahul Sharma">
           <datalist id="member-list">
             {% for mb in members %}<option value="{{ mb.name }}">{% endfor %}
           </datalist>

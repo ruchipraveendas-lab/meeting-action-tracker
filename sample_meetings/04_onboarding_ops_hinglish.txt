@@ -1,0 +1,8 @@
+[00:06] Ananya: Aaj ki call Cehpoint ke naye client onboarding checklist par hai.
+[00:44] Sneha: Welcome deck ready hai, sirf timeline slide update karni hai.
+[01:18] Ananya: Humne decide kiya ki har naye client ko kickoff ke 24 hours me tracker link milega.
+[02:02] Rahul Sharma needs to create the client workspace setup script by 2026-12-29.
+[02:45] Priya ko onboarding UAT checklist final karni hai by 2026-12-26.
+[03:27] Aman will set up automated daily database backups by 2026-12-22.
+[04:05] Vikram: Security questionnaire client ne kal subah bheja tha.
+[04:39] Vikram ko client security questionnaire complete karna hai by 2026-12-30.

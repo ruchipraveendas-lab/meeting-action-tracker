@@ -1,27 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Action Tracker — MeetTrack{% endblock %}
+{% block title %}{% if view == 'overdue' %}Overdue Items{% else %}Action Tracker{% endif %} — MeetTrack{% endblock %}
 
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>Action Tracker</h1>
-    <p class="page-subtitle">Filter all action items across meetings by confirmation status or owner.</p>
+    <h1>{% if view == 'overdue' %}Overdue Action Items{% else %}Action Tracker{% endif %}</h1>
+    <p class="page-subtitle">Track items by owner and status, catch overdue tasks, and send reminders via Mailpit.</p>
   </div>
   <div class="header-actions">
-    <a href="{{ url_for('export_actions_csv') }}" class="btn">Export All CSV</a>
+    <a href="{{ smtp.mailpit_url }}" target="_blank" class="btn">Open Mailpit</a>
+    <button type="button" class="btn btn-primary" id="btn-send-reminders">Send Overdue Reminders ({{ stats.overdue }})</button>
+    <a href="{{ url_for('export_actions_csv') }}" class="btn">Export CSV</a>
   </div>
 </div>
 
 <div class="filter-bar">
-  <a href="{{ url_for('all_actions_page', owner=owner_filter) }}" class="filter-pill {{ 'active' if not status_filter else '' }}">All ({{ stats.total }})</a>
+  <a href="{{ url_for('all_actions_page', owner=owner_filter) }}" class="filter-pill {{ 'active' if not status_filter and view != 'overdue' else '' }}">All ({{ stats.total }})</a>
+  <a href="{{ url_for('all_actions_page', view='overdue', owner=owner_filter) }}" class="filter-pill {{ 'active' if view == 'overdue' else '' }}">Overdue ({{ stats.overdue }})</a>
   <a href="{{ url_for('all_actions_page', status='pending_confirmation', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'pending_confirmation' else '' }}">Pending ({{ stats.pending_confirmation }})</a>
   <a href="{{ url_for('all_actions_page', status='confirmed', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'confirmed' else '' }}">Confirmed ({{ stats.confirmed }})</a>
-  <a href="{{ url_for('all_actions_page', status='change_requested', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'change_requested' else '' }}">Change Requested ({{ stats.change_requested }})</a>
+  <a href="{{ url_for('all_actions_page', status='change_requested', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'change_requested' else '' }}">Change Req ({{ stats.change_requested }})</a>
   <a href="{{ url_for('all_actions_page', status='declined', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'declined' else '' }}">Declined ({{ stats.declined }})</a>
   <a href="{{ url_for('all_actions_page', status='completed', owner=owner_filter) }}" class="filter-pill {{ 'active' if status_filter == 'completed' else '' }}">Completed ({{ stats.completed }})</a>
 
   {% if owners %}
     <form method="GET" action="{{ url_for('all_actions_page') }}" style="margin-left:auto; display:flex; gap:8px;">
+      {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
       {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
       <select name="owner" onchange="this.form.submit()" style="width:auto; padding:6px 10px;">
         <option value="">All owners</option>
@@ -50,19 +54,30 @@
         <tbody>
           {% for item in items %}
             {% set confirm_url = base_url + url_for('confirm_action', token=item.confirm_token) %}
+            {% set is_overdue = item.due_date and item.due_date < today and item.status in ('pending_confirmation', 'confirmed', 'change_requested') %}
             <tr>
               <td>
                 <strong>{{ item.title }}</strong>
+                {% if item.source_timestamp %}<span class="hint mono">[{{ item.source_timestamp }}]</span>{% endif %}
                 {% if item.owner_response %}
                   <div class="hint" style="margin-top:4px;">Owner note: {{ item.owner_response }}</div>
+                {% endif %}
+                {% if item.reminder_count %}
+                  <div class="hint" style="margin-top:2px;">Reminded {{ item.reminder_count }}x ({{ item.last_reminded_at[:10] }})</div>
                 {% endif %}
               </td>
               <td>
                 <a href="{{ url_for('meeting_detail', meeting_id=item.meeting_id) }}" class="link-inline">{{ item.meeting_title }}</a>
                 <div class="hint">{{ item.meeting_date }}</div>
               </td>
-              <td>{{ item.owner_name }}</td>
-              <td class="mono" style="font-size:13px; white-space:nowrap;">{{ item.due_date or '—' }}</td>
+              <td>
+                {{ item.owner_name }}
+                {% if item.ambiguous_owner %}<div><span class="badge status-change_requested">Ambiguous</span></div>{% endif %}
+              </td>
+              <td class="mono" style="font-size:13px; white-space:nowrap;">
+                {{ item.due_date or '—' }}
+                {% if is_overdue %}<div><span class="badge status-declined">Overdue</span></div>{% endif %}
+              </td>
               <td><span class="badge status-{{ item.status }}">{{ item.status.replace('_', ' ')|title }}</span></td>
               <td style="white-space:nowrap;">
                 <div style="display:flex; gap:6px; flex-wrap:nowrap;">
@@ -77,7 +92,7 @@
     </div>
   {% else %}
     <div class="empty-state">
-      <h3>No matching action items</h3>
+      <h3>{% if view == 'overdue' %}No overdue items{% else %}No matching action items{% endif %}</h3>
       <p>Try clearing filters or record a new meeting to extract tasks.</p>
     </div>
   {% endif %}

@@ -1,24 +1,34 @@
+import json
+import os
 import re
+import urllib.request
 from datetime import date, timedelta
 
 WEEKDAYS = {
     "monday": 0,
     "mon": 0,
+    "somwar": 0,
     "tuesday": 1,
     "tue": 1,
     "tues": 1,
+    "mangalwar": 1,
     "wednesday": 2,
     "wed": 2,
+    "budhwar": 2,
     "thursday": 3,
     "thu": 3,
     "thur": 3,
     "thurs": 3,
+    "guruwar": 3,
     "friday": 4,
     "fri": 4,
+    "shukrawar": 4,
     "saturday": 5,
     "sat": 5,
+    "shaniwar": 5,
     "sunday": 6,
     "sun": 6,
+    "raviwar": 6,
 }
 
 MONTHS = {
@@ -65,20 +75,35 @@ ACTION_KEYWORDS = [
     "responsible for ",
     "take care of ",
     "follow up ",
-    "send ",
-    "prepare ",
-    "share ",
-    "submit ",
-    "fix ",
-    "update ",
-    "create ",
-    "review ",
-    "schedule ",
-    "complete ",
-    "finish ",
-    "finalize ",
-    "check ",
-    "deploy ",
+    "ko ",
+    "karega",
+    "karegi",
+    "karenge",
+    "karna hai",
+    "karni hai",
+    "karne hain",
+    "likhne hain",
+    "bhejna hai",
+    "bhejni hai",
+    "check karna",
+    "update karna",
+    "complete karna",
+    "final karni",
+]
+
+DECISION_KEYWORDS = [
+    "decided to",
+    "we decided",
+    "decision:",
+    "agreed to",
+    "agreed that",
+    "we agreed",
+    "finalized",
+    "approved",
+    "humne decide kiya",
+    "decide hua",
+    "tay hua",
+    "faisla hua",
 ]
 
 NON_NAME_WORDS = {
@@ -106,22 +131,38 @@ NON_NAME_WORDS = {
     "please",
     "host",
     "speaker",
+    "humne",
+    "aaj",
+    "chalo",
 }
 
 
-def split_sentences(text):
+def parse_line(raw_line):
+    line = raw_line.strip()
+    if not line:
+        return "", ""
+    line = re.sub(r"^[\-\*\u2022]+\s*", "", line).strip()
+    timestamp = ""
+    ts_match = re.match(r"^[\[\(]?(\d{1,2}:\d{2}(?::\d{2})?)[\]\)]?\s*[-:]?\s*(.*)$", line)
+    if ts_match:
+        timestamp = ts_match.group(1)
+        line = ts_match.group(2).strip()
+    return timestamp, line
+
+
+def split_entries(text):
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
-    parts = []
-    for line in cleaned.split("\n"):
-        line = re.sub(r"^[\-\*\u2022\d\.\)\s]+", "", line).strip()
+    entries = []
+    for raw_line in cleaned.split("\n"):
+        timestamp, line = parse_line(raw_line)
         if not line:
             continue
         sub_parts = re.split(r"(?<=[.!?])\s+", line)
         for item in sub_parts:
             item = item.strip()
             if len(item) >= 8:
-                parts.append(item)
-    return parts
+                entries.append((timestamp, item))
+    return entries
 
 
 def parse_base_date(base_date_str):
@@ -143,13 +184,16 @@ def detect_due_date(sentence, base_date):
         except ValueError:
             pass
 
-    if "today" in low or "eod" in low or "end of day" in low:
+    if any(w in low for w in ["today", "eod", "end of day", "aaj"]):
         return base_date.isoformat()
 
-    if "tomorrow" in low:
+    if any(w in low for w in ["tomorrow", "kal tak", "kal subah", "kal shaam", " kal "]):
         return (base_date + timedelta(days=1)).isoformat()
 
-    if "next week" in low:
+    if "parso" in low or "day after tomorrow" in low:
+        return (base_date + timedelta(days=2)).isoformat()
+
+    if "next week" in low or "agle hafte" in low:
         return (base_date + timedelta(days=7)).isoformat()
 
     month_names = "|".join(sorted(MONTHS.keys(), key=len, reverse=True))
@@ -193,34 +237,71 @@ def detect_due_date(sentence, base_date):
 
 def detect_priority(sentence):
     low = sentence.lower()
-    if any(word in low for word in ["urgent", "asap", "critical", "immediately", "high priority", "today", "eod"]):
+    if any(w in low for w in ["urgent", "asap", "critical", "immediately", "high priority", "today", "aaj", "zaroori"]):
         return "high"
-    if any(word in low for word in ["low priority", "whenever", "no rush", "later", "optional"]):
+    if any(w in low for w in ["low priority", "whenever", "no rush", "later", "optional", "baad me"]):
         return "low"
     return "medium"
 
 
-def clean_owner(raw_name, known_names):
-    name = raw_name.strip(" .,:;@-")
-    if not name:
-        return ""
-    low = name.lower()
-    if low in NON_NAME_WORDS:
-        return ""
-    for known in known_names:
-        if known.lower() == low:
-            return known
-    if len(name.split()) <= 2 and name[0].isalpha():
-        return name.title()
-    return ""
+def normalize_members(members):
+    normalized = []
+    if not members:
+        return normalized
+    for m in members:
+        if isinstance(m, str):
+            name = m.strip()
+            if name:
+                normalized.append({"name": name, "email": "", "aliases": ""})
+        else:
+            name = (m["name"] if "name" in m.keys() else "").strip()
+            if name:
+                normalized.append(
+                    {
+                        "name": name,
+                        "email": (m["email"] if "email" in m.keys() else "") or "",
+                        "aliases": (m["aliases"] if "aliases" in m.keys() else "") or "",
+                    }
+                )
+    return normalized
 
 
-def detect_owner(sentence, known_names):
+def match_member_name(raw_name, member_list):
+    token = raw_name.strip(" .,:;@-")
+    if not token or token.lower() in NON_NAME_WORDS:
+        return "Unassigned", "", False, "No clear owner detected"
+
+    low = token.lower()
+    exact = []
+    first_matches = []
+    for m in member_list:
+        m_low = m["name"].lower()
+        aliases = [a.strip().lower() for a in m["aliases"].split(",") if a.strip()]
+        if low == m_low or low in aliases:
+            exact.append(m)
+        elif m_low.split()[0] == low:
+            first_matches.append(m)
+
+    if len(exact) == 1:
+        return exact[0]["name"], exact[0]["email"], False, ""
+    if len(exact) > 1:
+        names = ", ".join(m["name"] for m in exact)
+        return token.title(), "", True, f"Multiple members matched: {names}"
+    if len(first_matches) == 1:
+        return first_matches[0]["name"], first_matches[0]["email"], False, ""
+    if len(first_matches) > 1:
+        names = ", ".join(m["name"] for m in first_matches)
+        return token.title(), "", True, f"Ambiguous first name matches: {names}"
+
+    if len(token.split()) <= 2 and token[0].isalpha():
+        return token.title(), "", False, ""
+    return "Unassigned", "", True, "Owner could not be matched to a team member"
+
+
+def detect_owner(sentence, member_list):
     at_match = re.search(r"@([A-Za-z][A-Za-z0-9_]*)", sentence)
     if at_match:
-        owner = clean_owner(at_match.group(1), known_names)
-        if owner:
-            return owner
+        return match_member_name(at_match.group(1), member_list)
 
     assign_match = re.search(
         r"(?:assigned to|owner[:\s]+)\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)",
@@ -228,31 +309,55 @@ def detect_owner(sentence, known_names):
         re.IGNORECASE,
     )
     if assign_match:
-        owner = clean_owner(assign_match.group(1), known_names)
-        if owner:
-            return owner
+        return match_member_name(assign_match.group(1), member_list)
 
-    for known in sorted(known_names, key=len, reverse=True):
-        pattern = rf"\b{re.escape(known)}\b"
-        if re.search(pattern, sentence, re.IGNORECASE):
-            return known
+    full_matches = []
+    for m in sorted(member_list, key=lambda x: len(x["name"]), reverse=True):
+        if re.search(rf"\b{re.escape(m['name'])}\b", sentence, re.IGNORECASE):
+            full_matches.append(m)
+    if len(full_matches) == 1:
+        return full_matches[0]["name"], full_matches[0]["email"], False, ""
 
-    prefix_match = re.match(
-        r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:will|needs? to|should|has to|must|to)\b",
+    first_token_match = re.match(
+        r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:will|needs? to|should|has to|must|to|ko)\b",
         sentence,
     )
-    if prefix_match:
-        owner = clean_owner(prefix_match.group(1), known_names)
-        if owner:
-            return owner
+    if first_token_match:
+        return match_member_name(first_token_match.group(1), member_list)
 
-    colon_match = re.match(r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*:\s*", sentence)
+    colon_match = re.match(r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*:\s*(.*)$", sentence)
     if colon_match:
-        owner = clean_owner(colon_match.group(1), known_names)
-        if owner:
-            return owner
+        return match_member_name(colon_match.group(1), member_list)
 
-    return "Unassigned"
+    return "Unassigned", "", True, "No owner mentioned in this sentence"
+
+
+def is_decision_sentence(sentence):
+    low = sentence.lower()
+    if low.endswith("?"):
+        return False
+    return any(kw in low for kw in DECISION_KEYWORDS)
+
+
+def is_action_sentence(sentence):
+    low = sentence.lower()
+    if is_decision_sentence(sentence):
+        return False
+    if re.match(r"^(?:action item|action|todo|to do|task)\s*:", low):
+        return True
+    if low.endswith("?"):
+        return False
+    if any(re.search(rf"\b{re.escape(kw.strip())}\b", low) if kw.strip().isalpha() else kw in low for kw in ACTION_KEYWORDS):
+        if re.search(r"\b(?:is|was|are|were)\b", low) and "will " not in low and "needs to " not in low and "ko " not in low and "by " not in low:
+            return False
+        if re.match(r"^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*:", sentence):
+            after = sentence.split(":", 1)[1].strip().lower()
+            if not any(p in after for p in ["will ", "needs to ", "should ", "please ", "ko ", "action:", "todo:", "task:", "karna hai", "bhejna hai"]):
+                return False
+        return True
+    if re.search(r"@[A-Za-z]+", sentence):
+        return True
+    return False
 
 
 def clean_task_title(sentence, owner_name):
@@ -260,9 +365,16 @@ def clean_task_title(sentence, owner_name):
     title = re.sub(r"^(?:action item|action|todo|to do|task)\s*:\s*", "", title, flags=re.IGNORECASE)
 
     if owner_name and owner_name != "Unassigned":
+        first = owner_name.split()[0]
         title = re.sub(rf"^{re.escape(owner_name)}\s*:\s*", "", title, flags=re.IGNORECASE)
         title = re.sub(
-            rf"^{re.escape(owner_name)}\s+(?:will|needs? to|should|has to|must|to)\s+",
+            rf"^{re.escape(owner_name)}\s+(?:will|needs? to|should|has to|must|to|ko)\s+",
+            "",
+            title,
+            flags=re.IGNORECASE,
+        )
+        title = re.sub(
+            rf"^{re.escape(first)}\s+(?:will|needs? to|should|has to|must|to|ko)\s+",
             "",
             title,
             flags=re.IGNORECASE,
@@ -271,6 +383,7 @@ def clean_task_title(sentence, owner_name):
     title = re.sub(r"\s*[\(\[]?\bassigned to\s+[A-Za-z ]+[\)\]]?\s*$", "", title, flags=re.IGNORECASE)
     title = re.sub(r"\s*\bowner\s*:\s*[A-Za-z ]+\s*$", "", title, flags=re.IGNORECASE)
     title = re.sub(r"\s+@[A-Za-z][A-Za-z0-9_]*", "", title)
+    title = re.sub(r"\s+by\s+\d{4}-\d{2}-\d{2}\b", "", title, flags=re.IGNORECASE)
     title = title.strip(" .,-;:")
 
     if not title:
@@ -279,59 +392,141 @@ def clean_task_title(sentence, owner_name):
     return title[0].upper() + title[1:]
 
 
-def is_action_sentence(sentence, known_names):
-    low = sentence.lower()
-    if re.match(r"^(?:action item|action|todo|to do|task)\s*:", low):
-        return True
-    if low.endswith("?"):
-        return False
-    for kw in ACTION_KEYWORDS:
-        if kw in low:
-            return True
-    if re.search(r"@[A-Za-z]+", sentence):
-        return True
-    for known in known_names:
-        if re.search(rf"\b{re.escape(known)}\b", sentence, re.IGNORECASE) and any(
-            w in low for w in ["by ", "tomorrow", "today", "friday", "monday", "tuesday", "wednesday", "thursday"]
-        ):
-            return True
-    return False
+def clean_decision_text(sentence):
+    text = re.sub(r"^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*:\s*", "", sentence).strip()
+    text = re.sub(r"^decision\s*:\s*", "", text, flags=re.IGNORECASE).strip()
+    return text[0].upper() + text[1:] if text else sentence
 
 
-def extract_action_items(transcript, meeting_date="", participants=None):
+def build_summary(entries, decisions, actions):
+    parts = []
+    if entries:
+        first_line = re.sub(r"^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*:\s*", "", entries[0][1]).strip()
+        if first_line:
+            parts.append(first_line)
+    if decisions:
+        parts.append(f"{len(decisions)} key decision(s) recorded.")
+    if actions:
+        owners = sorted({a["owner_name"] for a in actions if a["owner_name"] != "Unassigned"})
+        owner_text = f" across {', '.join(owners)}" if owners else ""
+        parts.append(f"{len(actions)} action item(s) identified{owner_text}.")
+    return " ".join(parts)
+
+
+def try_ollama_extract(transcript, meeting_date, member_list):
+    ollama_url = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+    ollama_model = os.environ.get("OLLAMA_MODEL", "").strip()
+    if not ollama_url or not ollama_model:
+        return None
+
+    member_names = ", ".join(m["name"] for m in member_list)
+    prompt = (
+        f"Extract meeting data as strict JSON with keys: summary (string), "
+        f"decisions (list of strings), action_items (list of objects with title, owner_name, due_date YYYY-MM-DD or empty, "
+        f"priority low/medium/high, source_quote, source_timestamp). "
+        f"Meeting date: {meeting_date}. Team members: {member_names}.\n\nTranscript:\n{transcript}"
+    )
+
+    body = json.dumps({"model": ollama_model, "prompt": prompt, "stream": False, "format": "json"}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{ollama_url}/api/generate",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            parsed = json.loads(payload.get("response", "{}"))
+            if isinstance(parsed.get("action_items"), list):
+                return parsed
+    except Exception:
+        return None
+    return None
+
+
+def extract_meeting_data(transcript, meeting_date="", members=None):
     if not transcript or not transcript.strip():
-        return []
+        return {"summary": "", "decisions": [], "action_items": [], "engine": "rule-based"}
 
     base_date = parse_base_date(meeting_date)
-    known_names = []
-    if participants:
-        for name in participants:
-            name = name.strip()
-            if name and name not in known_names:
-                known_names.append(name)
+    member_list = normalize_members(members)
 
-    results = []
+    llm_data = try_ollama_extract(transcript, meeting_date, member_list)
+    if llm_data:
+        items = []
+        for raw in llm_data.get("action_items", []):
+            title = (raw.get("title") or "").strip()
+            if not title:
+                continue
+            raw_owner = (raw.get("owner_name") or "Unassigned").strip()
+            owner_name, owner_email, ambiguous, reason = match_member_name(raw_owner, member_list)
+            items.append(
+                {
+                    "title": title,
+                    "owner_name": owner_name,
+                    "owner_email": owner_email,
+                    "ambiguous_owner": ambiguous,
+                    "ambiguous_reason": reason,
+                    "due_date": (raw.get("due_date") or "").strip(),
+                    "priority": raw.get("priority", "medium") if raw.get("priority") in ("low", "medium", "high") else "medium",
+                    "source_quote": (raw.get("source_quote") or title).strip(),
+                    "source_timestamp": (raw.get("source_timestamp") or "").strip(),
+                }
+            )
+        decisions = [{"text": str(d).strip(), "timestamp": ""} for d in llm_data.get("decisions", []) if str(d).strip()]
+        return {
+            "summary": (llm_data.get("summary") or "").strip(),
+            "decisions": decisions,
+            "action_items": items,
+            "engine": f"ollama:{os.environ.get('OLLAMA_MODEL')}",
+        }
+
+    entries = split_entries(transcript)
+    decisions = []
+    seen_decisions = set()
+    actions = []
     seen_titles = set()
 
-    for sentence in split_sentences(transcript):
-        if not is_action_sentence(sentence, known_names):
+    for timestamp, sentence in entries:
+        if is_decision_sentence(sentence):
+            d_text = clean_decision_text(sentence)
+            if d_text.lower() not in seen_decisions:
+                seen_decisions.add(d_text.lower())
+                decisions.append({"text": d_text, "timestamp": timestamp})
             continue
 
-        owner = detect_owner(sentence, known_names)
-        title = clean_task_title(sentence, owner)
+        if not is_action_sentence(sentence):
+            continue
+
+        owner_name, owner_email, ambiguous, reason = detect_owner(sentence, member_list)
+        title = clean_task_title(sentence, owner_name)
         key = title.lower()
         if len(title) < 5 or key in seen_titles:
             continue
         seen_titles.add(key)
 
-        results.append(
+        actions.append(
             {
                 "title": title,
-                "owner_name": owner,
+                "owner_name": owner_name,
+                "owner_email": owner_email,
+                "ambiguous_owner": ambiguous,
+                "ambiguous_reason": reason,
                 "due_date": detect_due_date(sentence, base_date),
                 "priority": detect_priority(sentence),
                 "source_quote": sentence,
+                "source_timestamp": timestamp,
             }
         )
 
-    return results
+    return {
+        "summary": build_summary(entries, decisions, actions),
+        "decisions": decisions,
+        "action_items": actions,
+        "engine": "rule-based (EN + Hinglish)",
+    }
+
+
+def extract_action_items(transcript, meeting_date="", participants=None):
+    return extract_meeting_data(transcript, meeting_date, participants)["action_items"]

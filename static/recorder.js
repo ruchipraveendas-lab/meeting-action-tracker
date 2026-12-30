@@ -174,17 +174,16 @@ document.querySelectorAll("[data-add-participant]").forEach((chip) => {
 
 if (sampleBtn) {
   sampleBtn.addEventListener("click", () => {
-    document.getElementById("title").value = "Weekly Sprint Planning";
-    document.getElementById("organizer").value = "Ananya";
-    document.getElementById("participants").value = "Rahul, Priya, Aman";
-    document.getElementById("notes").value = "Discussed login flow fixes, QA checklist, and staging deployment timeline.";
+    document.getElementById("title").value = "Sprint Review & Webhook Rollout (Hinglish)";
+    document.getElementById("organizer").value = "Ananya Gupta";
+    document.getElementById("participants").value = "Rahul Sharma, Priya Nair, Sneha Rao, Aman Verma";
+    document.getElementById("notes").value = "Quick English + Hinglish sample call with decisions and timestamps.";
     transcriptBox.value = [
-      "Welcome everyone to the sprint planning call.",
-      "Rahul will fix the login timeout bug by Friday.",
-      "Priya needs to prepare the QA test checklist by tomorrow.",
-      "Action: Aman to deploy the staging build today because it is urgent.",
-      "Can we move the demo slot to next week?",
-      "Ananya should share the final release summary with the team by Monday."
+      "[00:10] Ananya: Chalo sprint review start karte hain.",
+      "[01:22] Ananya: Humne decide kiya ki Friday tak naya webhook flow rollout karenge.",
+      "[02:04] Rahul Sharma ko payment webhook ke edge-case tests likhne hain by 2026-12-23.",
+      "[03:18] Sneha Rao ko invoice PDF ka updated font spec bhejna hai tomorrow.",
+      "[03:56] Aman Verma will update the staging environment variables today because it is urgent."
     ].join("\n");
     showToast("Example transcript loaded");
   });
@@ -196,17 +195,24 @@ meetingForm.addEventListener("submit", async (e) => {
 
   const saveBtn = document.getElementById("btn-save-meeting");
   saveBtn.disabled = true;
-  saveBtn.textContent = "Saving...";
+  saveBtn.textContent = "Processing...";
 
   const formData = new FormData();
   formData.append("title", document.getElementById("title").value.trim());
   formData.append("meeting_date", document.getElementById("meeting_date").value);
   formData.append("organizer", document.getElementById("organizer").value.trim());
   formData.append("participants", document.getElementById("participants").value.trim());
+  formData.append("language", document.getElementById("language").value);
   formData.append("transcript", transcriptBox.value.trim());
   formData.append("notes", document.getElementById("notes").value.trim());
   formData.append("duration_seconds", String(secondsElapsed));
   formData.append("auto_extract", document.getElementById("auto_extract").checked ? "true" : "false");
+  formData.append("send_emails", document.getElementById("send_emails").checked ? "true" : "false");
+
+  const transcriptInput = document.getElementById("transcript_upload");
+  if (transcriptInput && transcriptInput.files.length > 0) {
+    formData.append("transcript_file", transcriptInput.files[0]);
+  }
 
   const uploadInput = document.getElementById("audio_upload");
   if (uploadInput.files.length > 0) {
@@ -221,13 +227,13 @@ meetingForm.addEventListener("submit", async (e) => {
     if (!res.ok) {
       showError(data.error || "Could not save meeting.");
       saveBtn.disabled = false;
-      saveBtn.textContent = "Save Meeting & Extract Actions";
+      saveBtn.textContent = "Process Meeting & Extract Actions";
       return;
     }
     window.location.href = data.redirect_url;
   } catch (err) {
     showError("Network error while saving meeting.");
     saveBtn.disabled = false;
-    saveBtn.textContent = "Save Meeting & Extract Actions";
+    saveBtn.textContent = "Process Meeting & Extract Actions";
   }
 });

@@ -1,0 +1,35 @@
+services:
+  app:
+    build: .
+    container_name: meettrack-app
+    ports:
+      - "8000:8000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - SECRET_KEY=change-this-secret-in-production
+      - MAT_DB_PATH=/app/data/data.db
+      - WHISPER_MODEL=base
+      - SEED_SAMPLES=true
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - SMTP_FROM=meettrack@cehpoint.local
+      - MAILPIT_URL=http://localhost:8025
+    volumes:
+      - meettrack_data:/app/data
+      - meettrack_uploads:/app/uploads
+    depends_on:
+      - mailpit
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: meettrack-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+
+volumes:
+  meettrack_data:
+  meettrack_uploads:

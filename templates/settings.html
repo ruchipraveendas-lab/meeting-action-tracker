@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Settings — MeetTrack{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Settings &amp; Team</h1>
+    <p class="page-subtitle">Manage team members (with aliases for Hinglish/first-name matching), sample data, email config, and your login password.</p>
+  </div>
+  <div class="header-actions">
+    <form method="POST" action="{{ url_for('load_samples_route') }}">
+      <button type="submit" class="btn">Load 5 Sample Meetings</button>
+    </form>
+  </div>
+</div>
+
+{% if request.args.get('error') %}
+  <div class="alert alert-error">{{ request.args.get('error') }}</div>
+{% endif %}
+{% if request.args.get('msg') %}
+  <div class="alert alert-success">{{ request.args.get('msg') }}</div>
+{% endif %}
+
+<div class="stats-row" style="grid-template-columns: repeat(3, 1fr);">
+  <div class="stat-box">
+    <div class="stat-label">Mail Catcher (SMTP)</div>
+    <div style="font-size:15px; font-weight:650; margin-top:4px;">{{ smtp.host }}:{{ smtp.port }}</div>
+    <a href="{{ smtp.mailpit_url }}" target="_blank" class="link-inline" style="font-size:12.5px;">Open Mailpit UI &rarr;</a>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Local Speech-to-Text</div>
+    <div style="font-size:15px; font-weight:650; margin-top:4px;">Whisper ({{ whisper_model }})</div>
+    <div class="hint">English &amp; Hinglish support</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Extraction Engine</div>
+    <div style="font-size:15px; font-weight:650; margin-top:4px;">{% if ollama_model %}Ollama ({{ ollama_model }}){% else %}Rule-based (EN + Hinglish){% endif %}</div>
+    <div class="hint">Optional OLLAMA_URL supported</div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h2 class="card-title">Team Members Directory</h2>
+    {% if members %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name &amp; Aliases</th>
+              <th>Role</th>
+              <th>Tasks</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for mb in members %}
+              <tr>
+                <td>
+                  <strong>{{ mb.name }}</strong>
+                  {% if mb.aliases %}<div class="hint">Aliases: {{ mb.aliases }}</div>{% endif %}
+                  {% if mb.email %}<div class="hint">{{ mb.email }}</div>{% endif %}
+                </td>
+                <td>{{ mb.role or '—' }}</td>
+                <td>
+                  {{ mb.total_tasks }} total
+                  {% if mb.pending_tasks %}
+                    <span class="badge status-pending_confirmation">{{ mb.pending_tasks }} pending</span>
+                  {% endif %}
+                </td>
+                <td style="text-align:right;">
+                  <form method="POST" action="{{ url_for('delete_member', member_id=mb.id) }}" onsubmit="return confirm('Remove {{ mb.name }}?');">
+                    <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding:28px 12px;">
+        <h3>No team members yet</h3>
+        <p>Add members or click Load 5 Sample Meetings above.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <h2 class="card-title">Add Team Member</h2>
+      <form method="POST" action="{{ url_for('add_member') }}">
+        <div class="field">
+          <label for="member-name">Full Name</label>
+          <input type="text" id="member-name" name="name" required placeholder="e.g. Rahul Sharma">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label for="member-aliases">Aliases (comma-separated, optional)</label>
+          <input type="text" id="member-aliases" name="aliases" placeholder="e.g. Rahul S">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label for="member-email">Email</label>
+          <input type="email" id="member-email" name="email" placeholder="rahul@cehpoint.local">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label for="member-role">Role</label>
+          <input type="text" id="member-role" name="role" placeholder="e.g. Backend Developer">
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top:14px; width:100%;" id="btn-add-member">Add Member</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Change Login Password</h2>
+      <form method="POST" action="{{ url_for('change_password') }}">
+        <div class="field">
+          <label for="current_password">Current Password</label>
+          <input type="password" id="current_password" name="current_password" required>
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label for="new_password">New Password (min 6 chars)</label>
+          <input type="password" id="new_password" name="new_password" required minlength="6">
+        </div>
+        <button type="submit" class="btn" style="margin-top:14px; width:100%;">Update Password</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:18px;">
+  <h2 class="card-title">Recent Email Log (Mailpit / SMTP)</h2>
+  {% if email_logs %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Recipient</th>
+            <th>Subject</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for el in email_logs %}
+            <tr>
+              <td class="mono" style="font-size:12.5px; white-space:nowrap;">{{ el.created_at }}</td>
+              <td>{{ el.email_type|title }}</td>
+              <td>{{ el.recipient }}</td>
+              <td>{{ el.subject }}</td>
+              <td><span class="badge {{ 'status-confirmed' if el.status == 'sent' else 'status-pending_confirmation' }}">{{ el.status }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="hint">No emails sent yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

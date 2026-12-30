@@ -1,0 +1,74 @@
+{
+  "meetings": [
+    {
+      "file": "01_client_website_redesign.txt",
+      "title": "Client Website Redesign Feedback",
+      "meeting_date": "2026-12-20",
+      "language": "en",
+      "organizer": "Ananya Gupta",
+      "participants": "Ananya Gupta, Sneha Rao, Rahul Patel, Priya Nair, Aman Verma",
+      "expected_items": [
+        { "owner": "Sneha Rao", "due_date": "2026-12-22", "keyword": "hero section" },
+        { "owner": "Rahul Patel", "due_date": "2026-12-28", "keyword": "responsive header" },
+        { "owner": "Priya Nair", "due_date": "2026-12-29", "keyword": "lighthouse" },
+        { "owner": "Aman Verma", "due_date": "2026-12-30", "keyword": "cdn cache" }
+      ]
+    },
+    {
+      "file": "02_sprint_review_hinglish.txt",
+      "title": "Sprint Review & Webhook Rollout (Hinglish)",
+      "meeting_date": "2026-12-21",
+      "language": "hi-en",
+      "organizer": "Ananya Gupta",
+      "participants": "Ananya Gupta, Rahul Sharma, Priya Nair, Sneha Rao, Aman Verma, Vikram Joshi",
+      "expected_items": [
+        { "owner": "Rahul Sharma", "due_date": "2026-12-23", "keyword": "webhook" },
+        { "owner": "Sneha Rao", "due_date": "2026-12-27", "keyword": "font spec" },
+        { "owner": "Aman Verma", "due_date": "2026-12-28", "keyword": "environment variables" },
+        { "owner": "Vikram Joshi", "due_date": "2026-12-30", "keyword": "rate limit" }
+      ]
+    },
+    {
+      "file": "03_mobile_app_release.txt",
+      "title": "Mobile App v2.4 Release Readiness",
+      "meeting_date": "2026-12-19",
+      "language": "en",
+      "organizer": "Ananya Gupta",
+      "participants": "Ananya Gupta, Priya Nair, Rahul Patel, Aman Verma, Sneha Rao",
+      "expected_items": [
+        { "owner": "Rahul Patel", "due_date": "2026-12-21", "keyword": "push notification" },
+        { "owner": "Aman Verma", "due_date": "2026-12-27", "keyword": "release bundle" },
+        { "owner": "Sneha Rao", "due_date": "2026-12-28", "keyword": "play store" },
+        { "owner": "Ananya Gupta", "due_date": "2026-12-29", "keyword": "release notes" }
+      ]
+    },
+    {
+      "file": "04_onboarding_ops_hinglish.txt",
+      "title": "Client Onboarding Ops Sync (Hinglish)",
+      "meeting_date": "2026-12-20",
+      "language": "hi-en",
+      "organizer": "Ananya Gupta",
+      "participants": "Ananya Gupta, Sneha Rao, Rahul Sharma, Priya Nair, Aman Verma, Vikram Joshi",
+      "expected_items": [
+        { "owner": "Rahul Sharma", "due_date": "2026-12-29", "keyword": "workspace setup" },
+        { "owner": "Priya Nair", "due_date": "2026-12-26", "keyword": "uat checklist" },
+        { "owner": "Aman Verma", "due_date": "2026-12-22", "keyword": "database backups" },
+        { "owner": "Vikram Joshi", "due_date": "2026-12-30", "keyword": "security questionnaire" }
+      ]
+    },
+    {
+      "file": "05_q1_security_audit.txt",
+      "title": "Q1 Internal Security Audit Review",
+      "meeting_date": "2026-12-21",
+      "language": "en",
+      "organizer": "Vikram Joshi",
+      "participants": "Vikram Joshi, Rahul Sharma, Rahul Patel, Aman Verma, Priya Nair",
+      "expected_items": [
+        { "owner": "Vikram Joshi", "due_date": "2026-12-23", "keyword": "revoke" },
+        { "owner": "Rahul", "due_date": "2026-12-29", "keyword": "validation", "expect_ambiguous": true },
+        { "owner": "Aman Verma", "due_date": "2026-12-31", "keyword": "access log" },
+        { "owner": "Priya Nair", "due_date": "2026-12-28", "keyword": "access rules" }
+      ]
+    }
+  ]
+}

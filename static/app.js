@@ -175,3 +175,36 @@ if (extractBtn) {
     }
   });
 }
+
+const sendConfirmBtn = document.getElementById("btn-send-confirmations");
+if (sendConfirmBtn) {
+  sendConfirmBtn.addEventListener("click", async () => {
+    const meetingId = sendConfirmBtn.dataset.meetingId;
+    sendConfirmBtn.disabled = true;
+    const res = await fetch(`/meetings/${meetingId}/send-confirmations`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    sendConfirmBtn.disabled = false;
+    if (res.ok) {
+      showToast(`Emails sent: ${data.sent}, failed/skipped: ${data.failed}`);
+      setTimeout(() => window.location.reload(), 700);
+    } else {
+      showToast(data.error || "Could not send emails");
+    }
+  });
+}
+
+const remindersBtn = document.getElementById("btn-send-reminders");
+if (remindersBtn) {
+  remindersBtn.addEventListener("click", async () => {
+    remindersBtn.disabled = true;
+    const res = await fetch("/reminders/send-overdue", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    remindersBtn.disabled = false;
+    if (res.ok) {
+      showToast(`Overdue reminders sent: ${data.sent}, failed/skipped: ${data.failed}`);
+      setTimeout(() => window.location.reload(), 700);
+    } else {
+      showToast(data.error || "Could not send reminders");
+    }
+  });
+}

@@ -1,0 +1,9 @@
+[00:10] Ananya: Chalo sprint review start karte hain, sab log apna status short me batao.
+[00:48] Rahul Sharma: Payment webhook wala issue resolve ho gaya hai, bas testing baki hai.
+[01:22] Ananya: Humne decide kiya ki Friday tak naya webhook flow production me rollout karenge.
+[02:04] Rahul Sharma ko payment webhook ke edge-case tests likhne hain by 2026-12-23.
+[02:51] Priya: QA environment me invoice PDF font mismatch aa raha hai.
+[03:18] Sneha ko invoice PDF ka updated font spec bhejna hai by 2026-12-27.
+[03:56] Aman will update the staging environment variables by 2026-12-28.
+[04:40] Ananya: Agreed that we will freeze new feature merges after Wednesday.
+[05:12] Vikram ko API rate limit config check karna hai by 2026-12-30.

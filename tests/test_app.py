@@ -2,18 +2,23 @@ import io
 import os
 import tempfile
 import unittest
-from datetime import date
+from unittest.mock import patch
 
 import db
+import evaluate_accuracy
 import extractor
+import mailer
+import seed_data
+import transcriber
 
 
-class MeetTrackTests(unittest.TestCase):
+class MeetTrackV1Tests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.db_path = os.path.join(self.tmpdir.name, "test.db")
         db.DB_PATH = self.db_path
         os.environ["MAT_DB_PATH"] = self.db_path
+        os.environ["SEED_SAMPLES"] = "false"
 
         import app as app_module
 
@@ -26,140 +31,170 @@ class MeetTrackTests(unittest.TestCase):
     def tearDown(self):
         self.tmpdir.cleanup()
 
-    def test_extractor_finds_owners_dates_and_priority(self):
-        transcript = (
-            "Rahul will fix the login bug by Friday.\n"
-            "Priya needs to prepare the test checklist by tomorrow.\n"
-            "Action: Aman to deploy staging build today because it is urgent.\n"
-            "Can we move the call to next week?"
-        )
-        items = extractor.extract_action_items(transcript, "2026-12-24", ["Rahul", "Priya", "Aman"])
-        self.assertEqual(len(items), 3)
-
-        by_owner = {item["owner_name"]: item for item in items}
-        self.assertIn("Rahul", by_owner)
-        self.assertEqual(by_owner["Rahul"]["due_date"], "2026-12-25")
-
-        self.assertIn("Priya", by_owner)
-        self.assertEqual(by_owner["Priya"]["due_date"], "2026-12-25")
-
-        self.assertIn("Aman", by_owner)
-        self.assertEqual(by_owner["Aman"]["due_date"], "2026-12-24")
-        self.assertEqual(by_owner["Aman"]["priority"], "high")
-        self.assertTrue(by_owner["Aman"]["title"].lower().startswith("deploy"))
-
-    def test_full_meeting_to_owner_confirmation_flow(self):
-        res = self.client.post(
-            "/members",
-            data={"name": "Rahul", "email": "rahul@example.com", "role": "Developer"},
+    def login(self):
+        return self.client.post(
+            "/login",
+            data={"email": "admin@cehpoint.local", "password": "admin123"},
             follow_redirects=True,
         )
-        self.assertEqual(res.status_code, 200)
-        self.assertIn(b"Rahul", res.data)
 
-        fake_audio = (io.BytesIO(b"RIFF0000WAVE"), "sample.wav")
-        res = self.client.post(
-            "/meetings",
-            data={
-                "title": "Sprint Review",
-                "meeting_date": date.today().isoformat(),
-                "organizer": "Ananya",
-                "participants": "Rahul, Priya",
-                "transcript": "Rahul will update the docs by tomorrow.",
-                "notes": "Quick sync",
-                "duration_seconds": "45",
-                "auto_extract": "true",
-                "audio": fake_audio,
-            },
-            content_type="multipart/form-data",
+    def test_hinglish_and_english_date_parsing(self):
+        base = extractor.parse_base_date("2026-12-21")
+        self.assertEqual(extractor.detect_due_date("Please send today", base), "2026-12-21")
+        self.assertEqual(extractor.detect_due_date("Aaj hi complete karna", base), "2026-12-21")
+        self.assertEqual(extractor.detect_due_date("Send tomorrow morning", base), "2026-12-22")
+        self.assertEqual(extractor.detect_due_date("Kal tak bhej dena", base), "2026-12-22")
+        self.assertEqual(extractor.detect_due_date("Parso review karenge", base), "2026-12-23")
+        self.assertEqual(extractor.detect_due_date("Shukrawar tak finish karo", base), "2026-12-25")
+        self.assertEqual(extractor.detect_due_date("By Dec 30", base), "2026-12-30")
+        self.assertEqual(extractor.detect_due_date("Deadline 2027-01-05", base), "2027-01-05")
+
+    def test_extraction_format_and_ambiguity_flag(self):
+        members = [
+            {"name": "Rahul Sharma", "aliases": "Rahul S", "email": "rs@example.com"},
+            {"name": "Rahul Patel", "aliases": "Rahul P", "email": "rp@example.com"},
+            {"name": "Priya Nair", "aliases": "Priya", "email": "p@example.com"},
+        ]
+        transcript = (
+            "[00:12] Priya: We decided to launch v2 on Friday.\n"
+            "[01:05] Rahul will fix the export bug by 2026-12-28.\n"
+            "[01:40] Priya ko QA checklist finalize karni hai by 2026-12-29."
         )
-        self.assertEqual(res.status_code, 200)
-        payload = res.get_json()
-        self.assertEqual(payload["extracted_count"], 1)
+        data = extractor.extract_meeting_data(transcript, "2026-12-21", members)
+        self.assertTrue(data["summary"])
+        self.assertEqual(len(data["decisions"]), 1)
+        self.assertEqual(data["decisions"][0]["timestamp"], "00:12")
+        self.assertEqual(len(data["action_items"]), 2)
+
+        rahul_item = data["action_items"][0]
+        self.assertTrue(rahul_item["ambiguous_owner"])
+        self.assertEqual(rahul_item["source_timestamp"], "01:05")
+        self.assertIn("Rahul will fix", rahul_item["source_quote"])
+
+        priya_item = data["action_items"][1]
+        self.assertFalse(priya_item["ambiguous_owner"])
+        self.assertEqual(priya_item["owner_name"], "Priya Nair")
+        self.assertEqual(priya_item["due_date"], "2026-12-29")
+
+    def test_five_sample_meetings_meet_80_percent_accuracy(self):
+        self.assertTrue(evaluate_accuracy.evaluate())
+
+    def test_auth_required_but_confirm_link_works(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/login", res.headers["Location"])
+
+        seed_data.load_sample_data()
+        conn = db.get_db()
+        token = conn.execute("SELECT confirm_token FROM action_items LIMIT 1").fetchone()["confirm_token"]
+        conn.close()
+
+        confirm_res = self.client.get(f"/confirm/{token}")
+        self.assertEqual(confirm_res.status_code, 200)
+
+    def test_owner_edit_keeps_history_and_overdue_reminder_sends_email(self):
+        self.login()
+        seed_data.load_sample_data()
 
         conn = db.get_db()
-        item = conn.execute("SELECT * FROM action_items").fetchone()
+        overdue = conn.execute(
+            "SELECT * FROM action_items WHERE due_date < '2026-12-25' AND owner_email != '' LIMIT 1"
+        ).fetchone()
         conn.close()
-        self.assertIsNotNone(item)
-        self.assertEqual(item["owner_name"], "Rahul")
-        self.assertEqual(item["owner_email"], "rahul@example.com")
-        self.assertEqual(item["status"], "pending_confirmation")
+        self.assertIsNotNone(overdue)
+        self.assertEqual(overdue["status"], "pending_confirmation")
 
-        token = item["confirm_token"]
-        confirm_page = self.client.get(f"/confirm/{token}")
-        self.assertEqual(confirm_page.status_code, 200)
-        self.assertIn(b"Update the docs", confirm_page.data)
-
-        change_res = self.client.post(
+        token = overdue["confirm_token"]
+        old_title = overdue["title"]
+        new_title = old_title + " (with unit tests)"
+        res = self.client.post(
             f"/confirm/{token}",
             data={
-                "decision": "request_change",
-                "owner_response": "Need one extra day",
-                "proposed_due_date": "2026-12-30",
+                "decision": "confirm",
+                "edited_title": new_title,
+                "proposed_due_date": "2026-12-22",
+                "owner_response": "Accepted and updated scope",
             },
         )
-        self.assertEqual(change_res.status_code, 200)
-        self.assertIn(b"Change Requested", change_res.data)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Confirmed", res.data)
 
-        confirm_res = self.client.post(
-            f"/confirm/{token}",
-            data={"decision": "confirm", "owner_response": "Confirmed now"},
-        )
-        self.assertEqual(confirm_res.status_code, 200)
-        self.assertIn(b"Confirmed", confirm_res.data)
+        conn = db.get_db()
+        logs = conn.execute(
+            "SELECT message FROM activity_logs WHERE action_item_id = ? ORDER BY id DESC",
+            (overdue["id"],),
+        ).fetchall()
+        conn.close()
+        self.assertTrue(any(old_title in row["message"] and new_title in row["message"] for row in logs))
+
+        sent_messages = []
+
+        class FakeSMTP:
+            def __init__(self, host, port, timeout=5):
+                self.host = host
+                self.port = port
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def send_message(self, msg):
+                sent_messages.append(msg)
+
+        with patch.object(mailer.smtplib, "SMTP", FakeSMTP):
+            rem_res = self.client.post("/reminders/send-overdue")
+            self.assertEqual(rem_res.status_code, 200)
+            payload = rem_res.get_json()
+            self.assertGreater(payload["sent"], 0)
+            self.assertGreater(len(sent_messages), 0)
+            self.assertIn("Overdue action item", sent_messages[0]["Subject"])
+
+        overdue_page = self.client.get("/actions?view=overdue")
+        self.assertEqual(overdue_page.status_code, 200)
+        self.assertIn(b"Overdue", overdue_page.data)
+
+        minutes_page = self.client.get(f"/meetings/{overdue['meeting_id']}/minutes")
+        self.assertEqual(minutes_page.status_code, 200)
+        self.assertIn(b"Meeting Minutes", minutes_page.data)
 
         csv_res = self.client.get("/actions/export.csv")
         self.assertEqual(csv_res.status_code, 200)
-        self.assertIn(b"Sprint Review", csv_res.data)
-        self.assertIn(b"confirmed", csv_res.data)
+        self.assertIn(b"Ambiguous Owner", csv_res.data)
 
-        update_res = self.client.put(
-            f"/actions/{item['id']}",
-            json={"status": "completed"},
-        )
-        self.assertEqual(update_res.status_code, 200)
+        search_res = self.client.get("/?q=Hinglish")
+        self.assertEqual(search_res.status_code, 200)
+        self.assertIn(b"Sprint Review", search_res.data)
 
-        tracker_page = self.client.get("/actions?status=completed")
-        self.assertEqual(tracker_page.status_code, 200)
-        self.assertIn(b"Update the docs", tracker_page.data)
-
-    def test_manual_action_and_invalid_token(self):
+    def test_transcript_upload_and_corrupt_audio_error(self):
+        self.login()
+        vtt = b"WEBVTT\n\n00:01:10.000 --> 00:01:15.000\nPriya will send the report by 2026-12-30.\n"
         res = self.client.post(
             "/meetings",
             data={
-                "title": "Design Sync",
-                "meeting_date": "2026-12-24",
-                "auto_extract": "false",
-            },
-        )
-        meeting_id = res.get_json()["id"]
-
-        add_res = self.client.post(
-            f"/meetings/{meeting_id}/actions",
-            json={
-                "title": "Share final wireframes",
-                "owner_name": "Priya",
-                "due_date": "2026-12-28",
-                "priority": "high",
-            },
-        )
-        self.assertEqual(add_res.status_code, 200)
-
-        missing = self.client.get("/confirm/does-not-exist")
-        self.assertEqual(missing.status_code, 404)
-
-    def test_rejects_bad_audio_extension(self):
-        bad_file = (io.BytesIO(b"not audio"), "script.exe")
-        res = self.client.post(
-            "/meetings",
-            data={
-                "title": "Bad Upload",
-                "meeting_date": "2026-12-24",
-                "audio": bad_file,
+                "title": "VTT Upload Test",
+                "meeting_date": "2026-12-25",
+                "transcript_file": (io.BytesIO(vtt), "call.vtt"),
+                "send_emails": "false",
             },
             content_type="multipart/form-data",
         )
-        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["extracted_count"], 1)
+
+        corrupt_path = os.path.join(self.tmpdir.name, "bad.wav")
+        with open(corrupt_path, "wb") as f:
+            f.write(b"not-a-real-wav-file")
+        with self.assertRaises(ValueError):
+            transcriber.check_audio_file(corrupt_path)
+
+        bad_ext = self.client.post(
+            "/meetings",
+            data={"title": "Bad File", "audio": (io.BytesIO(b"abc"), "virus.exe")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(bad_ext.status_code, 400)
 
 
 if __name__ == "__main__":
