@@ -130,17 +130,36 @@ def init_db():
         """
     )
 
+    ensure_column(conn, "members", "aliases", "TEXT DEFAULT ''")
+    ensure_column(conn, "meetings", "language", "TEXT DEFAULT 'auto'")
+    ensure_column(conn, "meetings", "transcript_filename", "TEXT DEFAULT ''")
+    ensure_column(conn, "meetings", "summary", "TEXT DEFAULT ''")
+    ensure_column(conn, "meetings", "processing_status", "TEXT NOT NULL DEFAULT 'completed'")
+    ensure_column(conn, "meetings", "processing_error", "TEXT DEFAULT ''")
+    ensure_column(conn, "meetings", "extraction_engine", "TEXT DEFAULT 'rule-based'")
+    ensure_column(conn, "action_items", "ambiguous_owner", "INTEGER NOT NULL DEFAULT 0")
+    ensure_column(conn, "action_items", "ambiguous_reason", "TEXT DEFAULT ''")
+    ensure_column(conn, "action_items", "source_timestamp", "TEXT DEFAULT ''")
+    ensure_column(conn, "action_items", "reminder_count", "INTEGER NOT NULL DEFAULT 0")
+    ensure_column(conn, "action_items", "last_reminded_at", "TEXT DEFAULT ''")
+
     user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
     if user_count == 0:
         default_email = os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@cehpoint.local").strip().lower()
         default_password = os.environ.get("DEFAULT_ADMIN_PASSWORD", "admin123")
         conn.execute(
             "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, 'admin', ?)",
-            ("Admin Host", default_email, generate_password_hash(default_password), now_text()),
+            ("Admin Host", default_email, generate_password_hash(default_password, method="pbkdf2:sha256"), now_text()),
         )
 
     conn.commit()
     conn.close()
+
+
+def ensure_column(conn, table, column, definition):
+    cols = [row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def new_token():

@@ -196,6 +196,29 @@ class MeetTrackV1Tests(unittest.TestCase):
         )
         self.assertEqual(bad_ext.status_code, 400)
 
+    def test_migrates_old_v0_database_and_login_works(self):
+        old_db = os.path.join(self.tmpdir.name, "old_v0.db")
+        db.DB_PATH = old_db
+        conn = db.get_db()
+        conn.executescript(
+            """
+            CREATE TABLE members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, email TEXT DEFAULT '', role TEXT DEFAULT '', created_at TEXT NOT NULL);
+            CREATE TABLE meetings (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, meeting_date TEXT NOT NULL, organizer TEXT DEFAULT '', participants TEXT DEFAULT '', audio_filename TEXT DEFAULT '', duration_seconds INTEGER DEFAULT 0, transcript TEXT DEFAULT '', notes TEXT DEFAULT '', created_at TEXT NOT NULL);
+            CREATE TABLE action_items (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL, title TEXT NOT NULL, owner_name TEXT NOT NULL DEFAULT 'Unassigned', owner_email TEXT DEFAULT '', due_date TEXT DEFAULT '', priority TEXT NOT NULL DEFAULT 'medium', source_quote TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending_confirmation', confirm_token TEXT NOT NULL UNIQUE, owner_response TEXT DEFAULT '', proposed_due_date TEXT DEFAULT '', confirmed_at TEXT DEFAULT '', completed_at TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+            """
+        )
+        conn.commit()
+        conn.close()
+
+        db.init_db()
+        res = self.client.post(
+            "/login",
+            data={"email": "admin@cehpoint.local", "password": "admin123"},
+            follow_redirects=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Meetings", res.data)
+
 
 if __name__ == "__main__":
     unittest.main()

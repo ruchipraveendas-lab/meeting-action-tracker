@@ -215,7 +215,7 @@ def register_user():
 
     cur = conn.execute(
         "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, 'host', ?)",
-        (name, email, generate_password_hash(password), now_text()),
+        (name, email, generate_password_hash(password, method="pbkdf2:sha256"), now_text()),
     )
     conn.commit()
     conn.close()
@@ -1037,7 +1037,7 @@ def change_password():
         conn.close()
         return redirect(url_for("settings_page", error="Current password is incorrect."))
 
-    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_pw), session["user_id"]))
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_pw, method="pbkdf2:sha256"), session["user_id"]))
     conn.commit()
     conn.close()
     return redirect(url_for("settings_page", msg="Password updated successfully."))
