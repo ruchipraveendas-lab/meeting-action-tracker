@@ -144,12 +144,12 @@ def init_db():
     ensure_column(conn, "action_items", "last_reminded_at", "TEXT DEFAULT ''")
 
     user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
-    if user_count == 0:
+    env_password = os.environ.get("DEFAULT_ADMIN_PASSWORD", "").strip()
+    if user_count == 0 and env_password:
         default_email = os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@cehpoint.local").strip().lower()
-        default_password = os.environ.get("DEFAULT_ADMIN_PASSWORD", "admin123")
         conn.execute(
             "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, 'admin', ?)",
-            ("Admin Host", default_email, generate_password_hash(default_password, method="pbkdf2:sha256"), now_text()),
+            ("Admin Host", default_email, generate_password_hash(env_password, method="pbkdf2:sha256"), now_text()),
         )
 
     conn.commit()

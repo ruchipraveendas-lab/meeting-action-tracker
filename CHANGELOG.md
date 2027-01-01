@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.1.0 — 2027-01-01
+
+### Fixed
+- **Messy Transcript Extraction (`extractor.py`):**
+  - Expanded generic/pronoun exclusion list (`Someone`, `Somebody`, `Anyone`, `Guys`, etc.) so generic words are never assigned as owners; they now map to `Unassigned` with `ambiguous_owner = True`.
+  - Filtered short conversational acknowledgments (`Priya: Sure, will do`, `Got it`, `Noted`, `Okay, sounds good`) so replies are not turned into fake action items.
+  - Added comma-vocative request recognition (`Priya, send the revised timeline to the client by Friday`, `Hey Sneha, please share ...`, `Rahul, can you review ... tomorrow?`).
+  - Stripped speaker prefixes (`Ananya: `) before checking vocative owners and cleaning titles.
+- **Security & First-Run Setup:**
+  - Removed hardcoded `admin123` default password and replaced it with a locked one-time `/setup` admin account creation flow (`templates/setup.html`).
+  - Removed the placeholder `SECRET_KEY` from `docker-compose.yml`; when unset, MeetTrack now auto-generates and persists a random 32-byte key in `.secret_key` (`0600`).
+  - Switched password hashing to `pbkdf2:sha256` and added automatic SQLite schema migrations (`ensure_column()`) for upgrades from older `data.db` files.
+
+### Added
+- **Messy Natural Transcripts Evaluation (`sample_meetings/messy/`):** Added 3 natural-speech transcripts without timestamps or ISO dates plus negative false-positive assertions (`expected_messy.json`).
+- **Updated `ACCURACY.md`:** Reports both clean timestamped samples (**20/20 = 100%**) and messy natural transcripts (**8/8 = 100%**, **0** false positives), with honest disclosure of audio STT limitations.
+- **Expanded Tests:** Added regression tests for `/setup` lock, old DB migration, and the messy transcript edge cases (**8/8** tests passing).
+- **End-to-End Sample Verification:** Added `SAMPLE_TEST_REPORT.md` proving all 5 sample transcripts upload and render cleanly through `POST /meetings`.
+
 ## v1.0.0 — 2026-12-25
 
 Initial complete release of **MeetTrack** (Meeting Recorder to Action Tracker with Owner Confirmation).

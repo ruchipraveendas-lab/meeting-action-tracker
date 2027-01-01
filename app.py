@@ -45,8 +45,37 @@ init_db()
 if os.environ.get("SEED_SAMPLES", "false").lower() == "true":
     load_sample_data()
 
+def get_secret_key():
+    env_key = os.environ.get("SECRET_KEY", "").strip()
+    if env_key:
+        return env_key
+    key_dir = os.path.dirname(os.path.abspath(os.environ.get("MAT_DB_PATH", os.path.join(BASE_DIR, "data.db"))))
+    os.makedirs(key_dir, exist_ok=True)
+    key_path = os.path.join(key_dir, ".secret_key")
+    if os.path.exists(key_path):
+        with open(key_path, "r", encoding="utf-8") as f:
+            existing = f.read().strip()
+            if existing:
+                return existing
+    generated = secrets.token_hex(32)
+    with open(key_path, "w", encoding="utf-8") as f:
+        f.write(generated)
+    try:
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+    return generated
+
+
+def has_users():
+    conn = get_db()
+    count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+    conn.close()
+    return count > 0
+
+
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(24)
+app.secret_key = get_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
@@ -55,6 +84,8 @@ def login_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         if "user_id" not in session:
+            if not has_users():
+                return redirect(url_for("setup_page"))
             if request.accept_mimetypes.best == "application/json" and request.method != "GET":
                 return jsonify({"error": "Authentication required."}), 401
             return redirect(url_for("login_page", next=request.path))
@@ -174,11 +205,42 @@ def save_extracted_data(conn, meeting_id, extracted, organizer, send_emails=Fals
 
 @app.route("/health")
 def health():
-    return jsonify({"status": "ok", "version": "1.0.0"})
+    return jsonify({"status": "ok", "version": "1.1.0"})
+
+
+@app.route("/setup", methods=["GET", "POST"])
+def setup_page():
+    if has_users():
+        return redirect(url_for("login_page"))
+
+    error = ""
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        if not name or not email or len(password) < 8:
+            error = "Enter your name, email, and a password (at least 8 characters)."
+        else:
+            conn = get_db()
+            cur = conn.execute(
+                "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, 'admin', ?)",
+                (name, email, generate_password_hash(password, method="pbkdf2:sha256"), now_text()),
+            )
+            conn.commit()
+            conn.close()
+            session["user_id"] = cur.lastrowid
+            session["user_name"] = name
+            session["user_email"] = email
+            return redirect(url_for("index"))
+
+    return render_template("setup.html", error=error)
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login_page():
+    if not has_users():
+        return redirect(url_for("setup_page"))
+
     error = ""
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()

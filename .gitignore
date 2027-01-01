@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 data.db
 data.db-*
+.secret_key
 uploads/*
 !uploads/.gitkeep
 .DS_Store

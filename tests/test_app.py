@@ -19,6 +19,7 @@ class MeetTrackV1Tests(unittest.TestCase):
         db.DB_PATH = self.db_path
         os.environ["MAT_DB_PATH"] = self.db_path
         os.environ["SEED_SAMPLES"] = "false"
+        os.environ.pop("DEFAULT_ADMIN_PASSWORD", None)
 
         import app as app_module
 
@@ -32,9 +33,18 @@ class MeetTrackV1Tests(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def login(self):
+        self.client.post(
+            "/setup",
+            data={
+                "name": "Test Admin",
+                "email": "admin@cehpoint.local",
+                "password": "StrongTestPassword123",
+            },
+            follow_redirects=True,
+        )
         return self.client.post(
             "/login",
-            data={"email": "admin@cehpoint.local", "password": "admin123"},
+            data={"email": "admin@cehpoint.local", "password": "StrongTestPassword123"},
             follow_redirects=True,
         )
 
@@ -80,6 +90,16 @@ class MeetTrackV1Tests(unittest.TestCase):
         self.assertTrue(evaluate_accuracy.evaluate())
 
     def test_auth_required_but_confirm_link_works(self):
+        first = self.client.get("/")
+        self.assertEqual(first.status_code, 302)
+        self.assertIn("/setup", first.headers["Location"])
+
+        self.login()
+        after_setup = self.client.get("/setup")
+        self.assertEqual(after_setup.status_code, 302)
+        self.assertIn("/login", after_setup.headers["Location"])
+
+        self.client.post("/logout")
         res = self.client.get("/")
         self.assertEqual(res.status_code, 302)
         self.assertIn("/login", res.headers["Location"])
@@ -91,6 +111,29 @@ class MeetTrackV1Tests(unittest.TestCase):
 
         confirm_res = self.client.get(f"/confirm/{token}")
         self.assertEqual(confirm_res.status_code, 200)
+
+    def test_messy_transcript_regression(self):
+        members = [
+            {"name": "Priya Nair", "aliases": "Priya", "email": "priya@example.com"},
+            {"name": "Rahul Sharma", "aliases": "Rahul S", "email": "rs@example.com"},
+            {"name": "Rahul Patel", "aliases": "Rahul P", "email": "rp@example.com"},
+        ]
+        transcript = (
+            "Priya, send the revised timeline to the client by Friday.\n"
+            "Priya: Sure, will do.\n"
+            "Someone will update the FAQ page later.\n"
+            "Rahul, can you review the API docs tomorrow?\n"
+            "Hey Priya, ok thanks!\n"
+        )
+        items = extractor.extract_meeting_data(transcript, "2026-12-21", members)["action_items"]
+        titles = [i["title"].lower() for i in items]
+        owners = [i["owner_name"] for i in items]
+
+        self.assertNotIn("Someone", owners)
+        self.assertFalse(any("sure, will do" in t for t in titles))
+        self.assertTrue(any("revised timeline" in i["title"].lower() and i["owner_name"] == "Priya Nair" and i["due_date"] == "2026-12-25" for i in items))
+        self.assertTrue(any("faq page" in i["title"].lower() and i["owner_name"] == "Unassigned" and i["ambiguous_owner"] for i in items))
+        self.assertTrue(any("api docs" in i["title"].lower() and i["owner_name"] == "Rahul" and i["ambiguous_owner"] for i in items))
 
     def test_owner_edit_keeps_history_and_overdue_reminder_sends_email(self):
         self.login()
@@ -212,8 +255,12 @@ class MeetTrackV1Tests(unittest.TestCase):
 
         db.init_db()
         res = self.client.post(
-            "/login",
-            data={"email": "admin@cehpoint.local", "password": "admin123"},
+            "/setup",
+            data={
+                "name": "Admin Host",
+                "email": "admin@cehpoint.local",
+                "password": "StrongTestPassword123",
+            },
             follow_redirects=True,
         )
         self.assertEqual(res.status_code, 200)

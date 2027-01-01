@@ -1,37 +1,38 @@
-# MeetTrack v1.0.0 — Meeting Recorder to Action Tracker with Owner Confirmation
+# MeetTrack v1.1.0 — Meeting Recorder to Action Tracker with Owner Confirmation
 
 MeetTrack turns meeting recordings or transcripts (English and Hinglish) into a summary, key decisions, and tracked action items with owners, due dates, timestamps, and source quotes. Each owner receives a unique confirmation link (via local Mailpit email catcher or copy link) to accept, edit, or reject their items, while the tracker flags ambiguous owners, highlights overdue items, sends reminder emails, and exports printable minutes and CSV.
 
-## Default Login
+## First-Time Setup (No Default Password)
 
-- **Email:** `admin@cehpoint.local`
-- **Password:** `admin123`
+On a fresh install, MeetTrack automatically redirects to **`/setup`** where you create your own admin account (password min 8 characters, hashed with `pbkdf2:sha256`). No default password or placeholder `SECRET_KEY` ships with the app.
 
-Change this password anytime in **Settings**. Owner confirmation links (`/confirm/<token>`) do not require login so assignees can respond directly.
+- If `SECRET_KEY` is not set in the environment, MeetTrack generates a cryptographically random 32-byte key on first start and saves it to `.secret_key` (or `/app/data/.secret_key` in Docker) with `0600` permissions.
+- For automated setups, you can optionally pass `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` as environment variables.
+- Owner confirmation links (`/confirm/<token>`) do not require login so assignees can respond directly.
 
 ## What Is Included
 
 - **Audio & Transcript Input:** Live browser recording (`MediaRecorder`), audio file upload (`.webm`, `.wav`, `.mp3`, `.m4a`, `.ogg`, `.mp4`, `.flac`), or transcript file upload (`.txt`, `.md`, `.srt`, `.vtt`).
 - **Local Speech-to-Text:** Uses `faster-whisper` (CPU `int8`, `WHISPER_MODEL=base`) inside Docker Compose with English and Hinglish support, timestamps, turn-based speaker labels, and clear errors for corrupted, empty, or overly long audio.
-- **Extraction (Summary, Decisions & Actions):** Rule-based English + Hinglish extractor with optional local **Ollama** LLM support (`OLLAMA_URL` + `OLLAMA_MODEL`). Extracts owner, due date, priority, source quote, timestamp, and flags ambiguous owners (for example, `"Rahul"` when both `Rahul Sharma` and `Rahul Patel` are on the team).
+- **Extraction (Summary, Decisions & Actions):** Rule-based English + Hinglish extractor with optional local **Ollama** LLM support (`OLLAMA_URL` + `OLLAMA_MODEL`). Handles comma-vocative requests (`Priya, send ... by Friday`), ignores short conversational replies (`Sure, will do`, `Got it`), rejects generic pronouns (`Someone`, `Anyone`, `Somebody`) as owners, extracts timestamps and quotes, and flags ambiguous owners.
 - **Owner Confirmation & Audit History:** Unique `/confirm/<token>` links let owners **Accept Ownership**, **Edit title / due date**, **Request Change**, or **Reject Task**. Items are never marked confirmed until the owner accepts, and every edit is logged with old -> new values.
 - **Tracker, Overdue View & Reminders:** Filter by owner, status, or **Overdue**; send confirmation and overdue reminder emails to **Mailpit** (`http://localhost:8025`).
 - **Exports & Logs:** Meeting history search, per-meeting **Processing Step Logs**, **Email Delivery Logs**, printable **Meeting Minutes**, and CSV export.
-- **Five Sample Meetings:** Pre-loaded in Docker (or via **Load 5 Sample Meetings** button) with ground-truth expectations in `sample_meetings/expected_items.json`. See `ACCURACY.md` (currently **20/20 = 100%** right owner and source quote).
+- **Sample Meetings & Accuracy Sets:** 5 clean timestamped sample meetings (`sample_meetings/`) plus 3 messy natural-speech transcripts (`sample_meetings/messy/`). See `ACCURACY.md` (**20/20** clean, **8/8** messy, **0** false positives on replies/generic owners; audio STT limitations are documented honestly).
 
 ## Install (Clean Computer — under 15 minutes)
 
 ### Option A: Docker Compose (Recommended — includes Whisper STT, Mailpit & 5 samples)
 
 1. Install **Docker Desktop** (or Docker Engine + Compose).
-2. Extract `meettrack-v1.0.0.zip` (or clone the repo) and open a terminal inside `meeting-action-tracker`:
+2. Extract `meettrack-v1.1.0.zip` (or clone the repo) and open a terminal inside `meeting-action-tracker`:
    ```bash
    docker compose up --build
    ```
 3. Open:
-   - **MeetTrack:** `http://localhost:8000`
+   - **MeetTrack:** `http://localhost:8000` (redirects to `/setup` to create your admin account)
    - **Mailpit (local email catcher):** `http://localhost:8025`
-4. Sign in with `admin@cehpoint.local` / `admin123`. Five English & Hinglish sample meetings are already loaded.
+4. Complete the one-time setup form. Five English & Hinglish sample meetings are already loaded.
 
 ### Option B: Local Python (Quick Start)
 
@@ -51,7 +52,7 @@ Change this password anytime in **Settings**. Owner confirmation links (`/confir
    ```bash
    pip install -r requirements-stt.txt
    ```
-4. Open `http://127.0.0.1:8000`, sign in with `admin@cehpoint.local` / `admin123`, and click **Load 5 Sample Meetings**.
+4. Open `http://127.0.0.1:8000`, create your admin account on `/setup`, and click **Load 5 Sample Meetings**.
 
 ## Configure (Environment Variables)
 
@@ -59,7 +60,9 @@ Change this password anytime in **Settings**. Owner confirmation links (`/confir
 | --- | --- | --- |
 | `PORT` | `8000` | Web server port |
 | `HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Bind address |
-| `SECRET_KEY` | Random per start | Flask session secret |
+| `SECRET_KEY` | Auto-generated & saved to `.secret_key` | Flask session secret |
+| `DEFAULT_ADMIN_EMAIL` | *(optional)* | Used only if `DEFAULT_ADMIN_PASSWORD` is also set |
+| `DEFAULT_ADMIN_PASSWORD` | *(unset)* | Optional headless initial admin password (skips `/setup`) |
 | `MAT_DB_PATH` | `./data.db` (`/app/data/data.db` in Docker) | SQLite database file |
 | `WHISPER_MODEL` | `base` | Local `faster-whisper` model (`tiny`, `base`, `small`) |
 | `MAX_AUDIO_SECONDS` | `3600` | Maximum allowed audio length (seconds) |

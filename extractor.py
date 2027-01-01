@@ -106,6 +106,64 @@ DECISION_KEYWORDS = [
     "faisla hua",
 ]
 
+REQUEST_VERBS = (
+    "send",
+    "share",
+    "prepare",
+    "update",
+    "fix",
+    "create",
+    "review",
+    "check",
+    "schedule",
+    "complete",
+    "finish",
+    "finalize",
+    "deploy",
+    "upload",
+    "submit",
+    "write",
+    "add",
+    "verify",
+    "revoke",
+    "configure",
+    "enable",
+    "run",
+    "draft",
+    "email",
+    "call",
+    "ping",
+    "move",
+    "test",
+    "document",
+    "merge",
+    "push",
+    "build",
+    "clean",
+    "remove",
+    "delete",
+    "book",
+    "coordinate",
+    "handle",
+    "set up",
+    "follow up",
+    "take care of",
+    "look into",
+    "bhejo",
+    "bhej",
+    "karo",
+    "dekh",
+)
+
+REQUEST_VERB_PATTERN = "|".join(sorted((re.escape(v) for v in REQUEST_VERBS), key=len, reverse=True))
+
+REPLY_ONLY_RE = re.compile(
+    r"^(?:sure|yes|yeah|yep|yup|ok|okay|alright|got it|sounds good|will do|i will do|i'll do|"
+    r"on it|noted|thanks|thank you|great|good|fine|done|roger|cool|no problem|np|makes sense|true|same|agreed|perfect)"
+    r"(?:[\s,\.!]+(?:sure|yes|yeah|ok|okay|will do|i will|i'll do it|got it|thanks|thank you|boss|bro|team|all|everyone|too|that|it|now|soon|later))*[\s,\.!]*$",
+    re.IGNORECASE,
+)
+
 NON_NAME_WORDS = {
     "action",
     "action item",
@@ -119,7 +177,26 @@ NON_NAME_WORDS = {
     "we",
     "team",
     "everyone",
+    "everybody",
+    "someone",
+    "somebody",
+    "anyone",
+    "anybody",
+    "nobody",
+    "no one",
     "all",
+    "folks",
+    "guys",
+    "guy",
+    "person",
+    "people",
+    "client",
+    "customer",
+    "manager",
+    "lead",
+    "boss",
+    "sir",
+    "madam",
     "i",
     "you",
     "he",
@@ -134,6 +211,34 @@ NON_NAME_WORDS = {
     "humne",
     "aaj",
     "chalo",
+    "hey",
+    "hi",
+    "hello",
+    "sure",
+    "ok",
+    "okay",
+    "yes",
+    "yeah",
+    "yep",
+    "no",
+    "thanks",
+    "thank",
+    "great",
+    "good",
+    "fine",
+    "done",
+    "noted",
+    "maybe",
+    "also",
+    "actually",
+    "basically",
+    "let",
+    "lets",
+    "let's",
+    "next",
+    "then",
+    "after",
+    "before",
 }
 
 
@@ -266,10 +371,31 @@ def normalize_members(members):
     return normalized
 
 
+def strip_speaker_prefix(sentence):
+    m = re.match(r"^([A-Za-z][A-Za-z ]{1,30}):\s+(.*)$", sentence.strip())
+    if m:
+        label = m.group(1).strip()
+        if label.lower() not in {"action", "action item", "todo", "to do", "task", "decision", "note", "notes", "summary", "owner"}:
+            return label, m.group(2).strip()
+    return "", sentence.strip()
+
+
+def is_conversational_reply(body):
+    cleaned = body.strip()
+    if not cleaned:
+        return True
+    if REPLY_ONLY_RE.match(cleaned):
+        return True
+    words = re.findall(r"[A-Za-z]+", cleaned)
+    if len(words) < 3:
+        return True
+    return False
+
+
 def match_member_name(raw_name, member_list):
     token = raw_name.strip(" .,:;@-")
     if not token or token.lower() in NON_NAME_WORDS:
-        return "Unassigned", "", False, "No clear owner detected"
+        return "Unassigned", "", True, "No clear owner detected"
 
     low = token.lower()
     exact = []
@@ -299,74 +425,113 @@ def match_member_name(raw_name, member_list):
 
 
 def detect_owner(sentence, member_list):
-    at_match = re.search(r"@([A-Za-z][A-Za-z0-9_]*)", sentence)
+    speaker_label, body = strip_speaker_prefix(sentence)
+
+    at_match = re.search(r"@([A-Za-z][A-Za-z0-9_]*)", body)
     if at_match:
         return match_member_name(at_match.group(1), member_list)
 
     assign_match = re.search(
         r"(?:assigned to|owner[:\s]+)\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)",
-        sentence,
+        body,
         re.IGNORECASE,
     )
     if assign_match:
         return match_member_name(assign_match.group(1), member_list)
 
+    vocative_match = re.match(
+        r"^(?:[Hh]ey\s+|[Hh]i\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?),\s+(?:please\s+|can you\s+|could you\s+|kindly\s+)?",
+        body,
+    )
+    if vocative_match and vocative_match.group(1).lower() not in NON_NAME_WORDS:
+        return match_member_name(vocative_match.group(1), member_list)
+
     full_matches = []
     for m in sorted(member_list, key=lambda x: len(x["name"]), reverse=True):
-        if re.search(rf"\b{re.escape(m['name'])}\b", sentence, re.IGNORECASE):
+        if re.search(rf"\b{re.escape(m['name'])}\b", body, re.IGNORECASE):
             full_matches.append(m)
     if len(full_matches) == 1:
         return full_matches[0]["name"], full_matches[0]["email"], False, ""
 
     first_token_match = re.match(
         r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:will|needs? to|should|has to|must|to|ko)\b",
-        sentence,
+        body,
     )
     if first_token_match:
         return match_member_name(first_token_match.group(1), member_list)
 
-    colon_match = re.match(r"^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*:\s*(.*)$", sentence)
-    if colon_match:
-        return match_member_name(colon_match.group(1), member_list)
+    for m in sorted(member_list, key=lambda x: len(x["name"].split()[0]), reverse=True):
+        first = m["name"].split()[0]
+        if re.match(rf"^{re.escape(first)}\b", body, re.IGNORECASE):
+            return match_member_name(first, member_list)
+
+    if speaker_label and speaker_label.lower() not in NON_NAME_WORDS:
+        return match_member_name(speaker_label, member_list)
 
     return "Unassigned", "", True, "No owner mentioned in this sentence"
 
 
 def is_decision_sentence(sentence):
-    low = sentence.lower()
+    _speaker, body = strip_speaker_prefix(sentence)
+    low = body.lower()
     if low.endswith("?"):
         return False
     return any(kw in low for kw in DECISION_KEYWORDS)
 
 
+def is_vocative_request(body):
+    pattern = (
+        rf"^(?:[Hh]ey\s+|[Hh]i\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?),\s+"
+        rf"(?:please\s+|can you\s+|could you\s+|kindly\s+)?(?:{REQUEST_VERB_PATTERN})\b"
+    )
+    m = re.match(pattern, body)
+    if m and m.group(1).lower() not in NON_NAME_WORDS:
+        return True
+    return False
+
+
 def is_action_sentence(sentence):
-    low = sentence.lower()
+    _speaker, body = strip_speaker_prefix(sentence)
+    low = body.lower()
+
     if is_decision_sentence(sentence):
         return False
+    if is_conversational_reply(body):
+        return False
+
     if re.match(r"^(?:action item|action|todo|to do|task)\s*:", low):
         return True
+
+    if is_vocative_request(body):
+        return True
+
     if low.endswith("?"):
         return False
+
+    if re.search(r"\b(?:i'll|i will|we will)\s+(?:see|check later|think about it|let you know)\b", low):
+        return False
+
     if any(re.search(rf"\b{re.escape(kw.strip())}\b", low) if kw.strip().isalpha() else kw in low for kw in ACTION_KEYWORDS):
         if re.search(r"\b(?:is|was|are|were)\b", low) and "will " not in low and "needs to " not in low and "ko " not in low and "by " not in low:
             return False
-        if re.match(r"^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*:", sentence):
-            after = sentence.split(":", 1)[1].strip().lower()
-            if not any(p in after for p in ["will ", "needs to ", "should ", "please ", "ko ", "action:", "todo:", "task:", "karna hai", "bhejna hai"]):
-                return False
+        if re.search(r"\bwill do\b", low) and len(re.findall(r"[A-Za-z]+", low)) <= 4:
+            return False
         return True
-    if re.search(r"@[A-Za-z]+", sentence):
+
+    if re.search(r"@[A-Za-z]+", body):
         return True
     return False
 
 
 def clean_task_title(sentence, owner_name):
-    title = sentence.strip()
+    _speaker, body = strip_speaker_prefix(sentence)
+    title = body.strip()
     title = re.sub(r"^(?:action item|action|todo|to do|task)\s*:\s*", "", title, flags=re.IGNORECASE)
 
     if owner_name and owner_name != "Unassigned":
         first = owner_name.split()[0]
-        title = re.sub(rf"^{re.escape(owner_name)}\s*:\s*", "", title, flags=re.IGNORECASE)
+        title = re.sub(rf"^(?:hey\s+|hi\s+)?{re.escape(owner_name)}\s*,\s*(?:please\s+|can you\s+|could you\s+|kindly\s+)?", "", title, flags=re.IGNORECASE)
+        title = re.sub(rf"^(?:hey\s+|hi\s+)?{re.escape(first)}\s*,\s*(?:please\s+|can you\s+|could you\s+|kindly\s+)?", "", title, flags=re.IGNORECASE)
         title = re.sub(
             rf"^{re.escape(owner_name)}\s+(?:will|needs? to|should|has to|must|to|ko)\s+",
             "",
@@ -380,14 +545,15 @@ def clean_task_title(sentence, owner_name):
             flags=re.IGNORECASE,
         )
 
+    title = re.sub(r"^(?:someone|somebody|anyone|please)\s+(?:will|needs? to|should|has to|must)?\s*", "", title, flags=re.IGNORECASE)
     title = re.sub(r"\s*[\(\[]?\bassigned to\s+[A-Za-z ]+[\)\]]?\s*$", "", title, flags=re.IGNORECASE)
     title = re.sub(r"\s*\bowner\s*:\s*[A-Za-z ]+\s*$", "", title, flags=re.IGNORECASE)
     title = re.sub(r"\s+@[A-Za-z][A-Za-z0-9_]*", "", title)
     title = re.sub(r"\s+by\s+\d{4}-\d{2}-\d{2}\b", "", title, flags=re.IGNORECASE)
-    title = title.strip(" .,-;:")
+    title = title.strip(" .,-;:?")
 
     if not title:
-        title = sentence.strip()
+        title = body.strip()
 
     return title[0].upper() + title[1:]
 

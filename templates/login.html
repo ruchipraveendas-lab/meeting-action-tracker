@@ -29,7 +29,7 @@
       <form method="POST" action="{{ url_for('login_page', next=request.args.get('next', '')) }}">
         <div class="field">
           <label for="login-email">Email</label>
-          <input type="email" id="login-email" name="email" required value="admin@cehpoint.local">
+          <input type="email" id="login-email" name="email" required placeholder="you@company.com">
         </div>
         <div class="field" style="margin-top:12px;">
           <label for="login-password">Password</label>
@@ -37,9 +37,6 @@
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%; margin-top:16px;" id="btn-login">Sign in</button>
       </form>
-      <div class="hint" style="margin-top:14px;">
-        Default local account: <code>admin@cehpoint.local</code> / <code>admin123</code> (change it in Settings).
-      </div>
     </div>
 
     <div class="card" style="margin-top:16px;">

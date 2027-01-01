@@ -7,7 +7,7 @@ services:
     environment:
       - HOST=0.0.0.0
       - PORT=8000
-      - SECRET_KEY=change-this-secret-in-production
+      - SECRET_KEY=${SECRET_KEY:-}
       - MAT_DB_PATH=/app/data/data.db
       - WHISPER_MODEL=base
       - SEED_SAMPLES=true
